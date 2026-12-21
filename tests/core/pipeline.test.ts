@@ -97,6 +97,38 @@ describe('Ingranditore, Bacinella e Viraggio', () => {
     expect(longPrint).toBeLessThan(shortPrint);
   });
 
+  it('Split-Grade rispetta i casi limite (solo morbido, solo duro) ed è monotono', () => {
+    const onlySoft = printThroughEnlarger(0.55, {
+      grade: 2.5,
+      exposureTimeSec: 12,
+      splitGrade: { enabled: true, softGrade: 0, softTimeSec: 10, hardGrade: 5, hardTimeSec: 0 },
+    });
+    const singleSoft = printThroughEnlarger(0.55, { grade: 0, exposureTimeSec: 10 });
+    expect(onlySoft).toBeCloseTo(singleSoft, 6);
+
+    const onlyHard = printThroughEnlarger(0.35, {
+      grade: 2.5,
+      exposureTimeSec: 12,
+      splitGrade: { enabled: true, softGrade: 0, softTimeSec: 0, hardGrade: 5, hardTimeSec: 8 },
+    });
+    const singleHard = printThroughEnlarger(0.35, { grade: 5, exposureTimeSec: 8 });
+    expect(onlyHard).toBeCloseTo(singleHard, 6);
+
+    const combined = printThroughEnlarger(0.5, {
+      grade: 2.5,
+      exposureTimeSec: 12,
+      splitGrade: { enabled: true, softGrade: 0, softTimeSec: 8, hardGrade: 5, hardTimeSec: 4 },
+    });
+    const softBase = printThroughEnlarger(0.5, {
+      grade: 2.5,
+      exposureTimeSec: 12,
+      splitGrade: { enabled: true, softGrade: 0, softTimeSec: 8, hardGrade: 5, hardTimeSec: 0 },
+    });
+    expect(combined).toBeLessThan(softBase);
+    expect(combined).toBeGreaterThanOrEqual(0);
+    expect(combined).toBeLessThanOrEqual(1);
+  });
+
   it('emersione in bacinella rispetta il periodo di induzione iniziale', () => {
     const t0 = evaluateBathEmergence(0.1, 0.5);
     const tMid = evaluateBathEmergence(0.1, 20);

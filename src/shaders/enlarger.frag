@@ -14,6 +14,13 @@ uniform float u_exposureRatio;
 uniform float u_referenceTimeSec;
 uniform float u_preFlash;
 
+// Split-Grade (doppia esposizione morbida + dura)
+uniform int u_splitGradeEnabled;
+uniform float u_softContrast;
+uniform float u_hardContrast;
+uniform float u_softExposureRatio;
+uniform float u_hardExposureRatio;
+
 // Provino scalare (Test Strip): 0 = stampa normale, 2..9 = bande di esposizione cumulative
 uniform int u_testStripCount;
 uniform float u_testStripStepSec;
@@ -31,23 +38,40 @@ float resolveExposureRatio(vec2 uv) {
   return max(0.05, stripTimeSec / max(0.05, u_referenceTimeSec));
 }
 
-float printThroughEnlarger(float negativeDensity, float ratio) {
-  // Luce trasmessa dal negativo: zone dense lasciano passare poca luce -> piu chiare in stampa
-  float transmitted = max(0.0, 1.0 - negativeDensity);
-  float paperExposure = clamp(transmitted * ratio + u_preFlash, 0.0, 1.0);
-
-  // Curva sigmoide della carta Multigrade attorno al punto medio 0.5
+float evaluatePaperDensity(float paperExposure, float contrast) {
   float c = clamp(paperExposure, 1e-4, 1.0 - 1e-4);
-  float paperLight = 1.0 / (1.0 + pow(c / (1.0 - c), -u_contrast));
-  return clamp(1.0 - paperLight, 0.0, 1.0);
+  return clamp(1.0 / (1.0 + pow(c / (1.0 - c), -contrast)), 0.0, 1.0);
 }
 
 void main() {
   float negativeDensity = texture(u_negativeTex, clamp(v_uv, vec2(0.0), vec2(1.0))).r;
-  float ratio = resolveExposureRatio(v_uv);
   float transmitted = max(0.0, 1.0 - negativeDensity);
-  float paperExposure = clamp(transmitted * ratio + u_preFlash, 0.0, 1.0);
-  float paperLuminance = printThroughEnlarger(negativeDensity, ratio);
+  float paperExposure;
+  float paperLuminance;
+
+  if (u_splitGradeEnabled == 1) {
+    float stripScale = 1.0;
+    if (u_testStripCount >= 2) {
+      float stripIndex = floor(clamp(v_uv.x, 0.0, 0.999999) * float(u_testStripCount));
+      float stripTimeSec = (stripIndex + 1.0) * u_testStripStepSec;
+      float totalSplitTime = max(0.05, (u_softExposureRatio + u_hardExposureRatio) * u_referenceTimeSec);
+      stripScale = max(0.05, stripTimeSec / totalSplitTime);
+    }
+
+    float softExp = clamp(transmitted * u_softExposureRatio * stripScale + u_preFlash, 0.0, 1.0);
+    float hardExp = clamp(transmitted * u_hardExposureRatio * stripScale, 0.0, 1.0);
+
+    float dSoft = softExp > 0.0 ? evaluatePaperDensity(softExp, u_softContrast) : 0.0;
+    float dHard = hardExp > 0.0 ? evaluatePaperDensity(hardExp, u_hardContrast) : 0.0;
+    float combinedDensity = 1.0 - (1.0 - dSoft) * (1.0 - dHard);
+    paperExposure = clamp(max(softExp, hardExp), 0.0, 1.0);
+    paperLuminance = clamp(1.0 - combinedDensity, 0.0, 1.0);
+  } else {
+    float ratio = resolveExposureRatio(v_uv);
+    paperExposure = clamp(transmitted * ratio + u_preFlash, 0.0, 1.0);
+    float paperLight = evaluatePaperDensity(paperExposure, u_contrast);
+    paperLuminance = clamp(1.0 - paperLight, 0.0, 1.0);
+  }
 
   if (u_previewMode == 1) {
     float display = pow(paperLuminance, 1.0 / 2.2);

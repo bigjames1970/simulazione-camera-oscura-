@@ -180,6 +180,11 @@ describe('Fase 1B — Pass 2 Ingranditore (buildEnlargerUniforms & enlarger.frag
       'u_exposureRatio',
       'u_referenceTimeSec',
       'u_preFlash',
+      'u_splitGradeEnabled',
+      'u_softContrast',
+      'u_hardContrast',
+      'u_softExposureRatio',
+      'u_hardExposureRatio',
       'u_testStripCount',
       'u_testStripStepSec',
       'u_previewMode',
@@ -187,6 +192,32 @@ describe('Fase 1B — Pass 2 Ingranditore (buildEnlargerUniforms & enlarger.frag
     for (const name of expectedUniforms) {
       expect(enlargerFragSource).toContain(name);
     }
+  });
+
+  it('calcola correttamente gli uniform Split-Grade', () => {
+    const u = buildEnlargerUniforms(
+      {
+        enlarger: {
+          grade: 2.5,
+          exposureTimeSec: 12,
+          referenceTimeSec: 10,
+          splitGrade: {
+            enabled: true,
+            softGrade: 0.5,
+            softTimeSec: 8,
+            hardGrade: 4.5,
+            hardTimeSec: 5,
+          },
+        },
+      },
+      1024,
+      768,
+    );
+    expect(u.splitGradeEnabled).toBe(1);
+    expect(u.softContrast).toBeCloseTo(gradeToContrast(0.5), 6);
+    expect(u.hardContrast).toBeCloseTo(gradeToContrast(4.5), 6);
+    expect(u.softExposureRatio).toBeCloseTo(0.8, 6);
+    expect(u.hardExposureRatio).toBeCloseTo(0.5, 6);
   });
 
   it('esegue Pass 2 su FBO + anteprima canvas e blocca la chiamata senza negativo', () => {
@@ -202,7 +233,12 @@ describe('Fase 1B — Pass 2 Ingranditore (buildEnlargerUniforms & enlarger.frag
 
     const printTex = pipeline.renderEnlarger(
       {
-        enlarger: { grade: 3, exposureTimeSec: 16, preFlash: 0.05 },
+        enlarger: {
+          grade: 3,
+          exposureTimeSec: 16,
+          preFlash: 0.05,
+          splitGrade: { enabled: true, softGrade: 0, softTimeSec: 9, hardGrade: 5, hardTimeSec: 3 },
+        },
         testStripCount: 5,
         testStripStepSec: 4,
       },
@@ -223,5 +259,8 @@ describe('Fase 1B — Pass 2 Ingranditore (buildEnlargerUniforms & enlarger.frag
 
     const stripCount = uniformCalls.find((c) => c.name === 'u_testStripCount');
     expect(stripCount?.values).toEqual([5]);
+
+    const splitEnabled = uniformCalls.find((c) => c.name === 'u_splitGradeEnabled');
+    expect(splitEnabled?.values).toEqual([1]);
   });
 });

@@ -124,5 +124,22 @@ describe('sessionStore (Zustand + print_log.json)', () => {
     store.setTestStrip(5, 3);
     expect(useSessionStore.getState().testStripCount).toBe(5);
     expect(useSessionStore.getState().testStripStepSec).toBe(3);
+
+    store.updateSplitGrade({
+      enabled: true,
+      softGrade: -1,
+      softTimeSec: 120,
+      hardGrade: 9,
+      hardTimeSec: -3,
+    });
+    const sg = useSessionStore.getState().enlarger.splitGrade;
+    expect(sg?.enabled).toBe(true);
+    expect(sg?.softGrade).toBe(0);
+    expect(sg?.softTimeSec).toBe(60);
+    expect(sg?.hardGrade).toBe(5);
+    expect(sg?.hardTimeSec).toBe(0);
+
+    const roundTripped = parsePrintLog(serializePrintLog(useSessionStore.getState().exportPrintLog()));
+    expect(roundTripped.enlarger.splitGrade).toEqual(sg);
   });
 });

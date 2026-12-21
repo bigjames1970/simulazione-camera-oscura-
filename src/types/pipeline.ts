@@ -95,6 +95,19 @@ export interface ZoneAnalysis {
   suggestedDevelopment: ZoneDevelopment;
 }
 
+export interface SplitGradeParams {
+  /** Attiva la doppia esposizione morbida (alte luci) + dura (ombre). */
+  enabled: boolean;
+  /** Grado morbido (tipicamente 0.0 / 00) per la tessitura delle alte luci. */
+  softGrade: number;
+  /** Tempo di esposizione con filtro morbido in secondi. */
+  softTimeSec: number;
+  /** Grado duro (tipicamente 5.0) per neri profondi e micro-contrasto nelle ombre. */
+  hardGrade: number;
+  /** Tempo di esposizione con filtro duro in secondi. */
+  hardTimeSec: number;
+}
+
 export interface EnlargerParams {
   /** Grado Multigrade [0.0 .. 5.0]. */
   grade: number;
@@ -104,6 +117,8 @@ export interface EnlargerParams {
   referenceTimeSec?: number;
   /** Pre-flash opzionale della carta [0..0.15]. */
   preFlash?: number;
+  /** Configurazione opzionale per stampa Split-Grade (doppia esposizione). */
+  splitGrade?: SplitGradeParams;
 }
 
 export interface PrintOutput {

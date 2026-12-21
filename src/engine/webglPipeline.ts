@@ -289,6 +289,11 @@ export class WebGLPipeline {
     gl.uniform1f(loc('u_exposureRatio'), u.exposureRatio);
     gl.uniform1f(loc('u_referenceTimeSec'), u.referenceTimeSec);
     gl.uniform1f(loc('u_preFlash'), u.preFlash);
+    gl.uniform1i(loc('u_splitGradeEnabled'), u.splitGradeEnabled);
+    gl.uniform1f(loc('u_softContrast'), u.softContrast);
+    gl.uniform1f(loc('u_hardContrast'), u.hardContrast);
+    gl.uniform1f(loc('u_softExposureRatio'), u.softExposureRatio);
+    gl.uniform1f(loc('u_hardExposureRatio'), u.hardExposureRatio);
     gl.uniform1i(loc('u_testStripCount'), u.testStripCount);
     gl.uniform1f(loc('u_testStripStepSec'), u.testStripStepSec);
 

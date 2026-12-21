@@ -52,6 +52,7 @@ export function DryBenchPanel() {
   const updateTank = useSessionStore((s) => s.updateTank);
   const setDeveloperId = useSessionStore((s) => s.setDeveloperId);
   const updateEnlarger = useSessionStore((s) => s.updateEnlarger);
+  const updateSplitGrade = useSessionStore((s) => s.updateSplitGrade);
   const setTestStrip = useSessionStore((s) => s.setTestStrip);
   const resetBath = useSessionStore((s) => s.resetBath);
 
@@ -298,55 +299,154 @@ export function DryBenchPanel() {
       <section className="panel-card">
         <div className="panel-card-header">
           <h3>Ingranditore</h3>
-          <span className="chip-muted">Grado {enlarger.grade.toFixed(1)}</span>
+          <span className="chip-muted">
+            {enlarger.splitGrade?.enabled
+              ? `Split ${enlarger.splitGrade.softGrade.toFixed(0)}/${enlarger.splitGrade.hardGrade.toFixed(0)}`
+              : `Grado ${enlarger.grade.toFixed(1)}`}
+          </span>
         </div>
 
-        <label className="field">
-          <div className="field-row">
-            <span>Grado Multigrade (00–5)</span>
-            <strong>{enlarger.grade.toFixed(1)}</strong>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={5}
-            step={0.5}
-            value={enlarger.grade}
-            onChange={(e) => updateEnlarger({ grade: Number(e.target.value) })}
-          />
-        </label>
-
-        <div className="two-col">
-          <label className="field">
-            <div className="field-row">
-              <span>Esposizione</span>
-              <strong>{enlarger.exposureTimeSec.toFixed(1)} s</strong>
-            </div>
-            <input
-              type="range"
-              min={2}
-              max={40}
-              step={0.5}
-              value={enlarger.exposureTimeSec}
-              onChange={(e) => updateEnlarger({ exposureTimeSec: Number(e.target.value) })}
-            />
-          </label>
-
-          <label className="field">
-            <div className="field-row">
-              <span>Pre-flash</span>
-              <strong>{(enlarger.preFlash ?? 0).toFixed(2)}</strong>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={0.15}
-              step={0.01}
-              value={enlarger.preFlash ?? 0}
-              onChange={(e) => updateEnlarger({ preFlash: Number(e.target.value) })}
-            />
-          </label>
+        <div className="toggle-row">
+          <button
+            type="button"
+            className={`toggle-chip ${enlarger.splitGrade?.enabled ? 'on' : ''}`}
+            onClick={() => updateSplitGrade({ enabled: !enlarger.splitGrade?.enabled })}
+          >
+            Split-Grade (00 + 5)
+          </button>
         </div>
+
+        {enlarger.splitGrade?.enabled ? (
+          <>
+            <div className="two-col">
+              <label className="field">
+                <div className="field-row">
+                  <span>Morbido (Gr. {enlarger.splitGrade.softGrade.toFixed(1)})</span>
+                  <strong>{enlarger.splitGrade.softTimeSec.toFixed(1)} s</strong>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={30}
+                  step={0.5}
+                  value={enlarger.splitGrade.softTimeSec}
+                  onChange={(e) => updateSplitGrade({ softTimeSec: Number(e.target.value) })}
+                />
+              </label>
+
+              <label className="field">
+                <div className="field-row">
+                  <span>Duro (Gr. {enlarger.splitGrade.hardGrade.toFixed(1)})</span>
+                  <strong>{enlarger.splitGrade.hardTimeSec.toFixed(1)} s</strong>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={30}
+                  step={0.5}
+                  value={enlarger.splitGrade.hardTimeSec}
+                  onChange={(e) => updateSplitGrade({ hardTimeSec: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+
+            <div className="two-col">
+              <label className="field">
+                <div className="field-row">
+                  <span>Grado morbido</span>
+                  <strong>{enlarger.splitGrade.softGrade.toFixed(1)}</strong>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={2.5}
+                  step={0.5}
+                  value={enlarger.splitGrade.softGrade}
+                  onChange={(e) => updateSplitGrade({ softGrade: Number(e.target.value) })}
+                />
+              </label>
+
+              <label className="field">
+                <div className="field-row">
+                  <span>Grado duro</span>
+                  <strong>{enlarger.splitGrade.hardGrade.toFixed(1)}</strong>
+                </div>
+                <input
+                  type="range"
+                  min={2.5}
+                  max={5}
+                  step={0.5}
+                  value={enlarger.splitGrade.hardGrade}
+                  onChange={(e) => updateSplitGrade({ hardGrade: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+
+            <label className="field">
+              <div className="field-row">
+                <span>Pre-flash</span>
+                <strong>{(enlarger.preFlash ?? 0).toFixed(2)}</strong>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={0.15}
+                step={0.01}
+                value={enlarger.preFlash ?? 0}
+                onChange={(e) => updateEnlarger({ preFlash: Number(e.target.value) })}
+              />
+            </label>
+          </>
+        ) : (
+          <>
+            <label className="field">
+              <div className="field-row">
+                <span>Grado Multigrade (00–5)</span>
+                <strong>{enlarger.grade.toFixed(1)}</strong>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={5}
+                step={0.5}
+                value={enlarger.grade}
+                onChange={(e) => updateEnlarger({ grade: Number(e.target.value) })}
+              />
+            </label>
+
+            <div className="two-col">
+              <label className="field">
+                <div className="field-row">
+                  <span>Esposizione</span>
+                  <strong>{enlarger.exposureTimeSec.toFixed(1)} s</strong>
+                </div>
+                <input
+                  type="range"
+                  min={2}
+                  max={40}
+                  step={0.5}
+                  value={enlarger.exposureTimeSec}
+                  onChange={(e) => updateEnlarger({ exposureTimeSec: Number(e.target.value) })}
+                />
+              </label>
+
+              <label className="field">
+                <div className="field-row">
+                  <span>Pre-flash</span>
+                  <strong>{(enlarger.preFlash ?? 0).toFixed(2)}</strong>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={0.15}
+                  step={0.01}
+                  value={enlarger.preFlash ?? 0}
+                  onChange={(e) => updateEnlarger({ preFlash: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+          </>
+        )}
 
         <div className="field">
           <div className="field-row">

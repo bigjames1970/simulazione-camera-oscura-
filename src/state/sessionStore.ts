@@ -7,6 +7,7 @@ import type {
   LinearImage,
   OpticalFilterId,
   PrintLog,
+  SplitGradeParams,
   TankParams,
   ToningId,
   ZoneAnalysis,
@@ -14,6 +15,7 @@ import type {
 } from '../types/pipeline';
 import type { BathStage, SafelightMode } from '../engine/webglPipeline';
 import { applySpectralFilter, FILM_PROFILES } from '../core/filmProfiles';
+import { DEFAULT_SPLIT_GRADE } from '../core/paperCurves';
 import { DEVELOPER_PROFILES } from '../core/tankChemistry';
 import { analyzeZoneSystem, luminanceToZone } from '../core/zoneSystem';
 
@@ -57,6 +59,7 @@ export const DEFAULT_ENLARGER_PARAMS: EnlargerParams = {
   exposureTimeSec: 12,
   referenceTimeSec: 12,
   preFlash: 0,
+  splitGrade: { ...DEFAULT_SPLIT_GRADE },
 };
 
 export const DEFAULT_SETTINGS: SessionSettings = {
@@ -137,6 +140,7 @@ export function buildPrintLog(
       exposureTimeSec: state.enlarger.exposureTimeSec,
       referenceTimeSec: state.enlarger.referenceTimeSec ?? 12,
       preFlash: state.enlarger.preFlash ?? 0,
+      ...(state.enlarger.splitGrade ? { splitGrade: { ...state.enlarger.splitGrade } } : {}),
     },
     toning: state.toning,
   };
@@ -145,6 +149,19 @@ export function buildPrintLog(
 /** Serializza un PrintLog in JSON formattato pronto per il download di print_log.json. */
 export function serializePrintLog(log: PrintLog): string {
   return JSON.stringify(log, null, 2);
+}
+
+/** Normalizza e applica clamp a un oggetto SplitGradeParams parziale o proveniente da JSON. */
+export function normalizeSplitGrade(raw: unknown, base: SplitGradeParams = DEFAULT_SPLIT_GRADE): SplitGradeParams {
+  if (!raw || typeof raw !== 'object') return { ...base };
+  const sg = raw as Record<string, unknown>;
+  return {
+    enabled: typeof sg.enabled === 'boolean' ? sg.enabled : base.enabled,
+    softGrade: clamp(Number(sg.softGrade ?? base.softGrade), 0, 5, base.softGrade),
+    softTimeSec: clamp(Number(sg.softTimeSec ?? base.softTimeSec), 0, 60, base.softTimeSec),
+    hardGrade: clamp(Number(sg.hardGrade ?? base.hardGrade), 0, 5, base.hardGrade),
+    hardTimeSec: clamp(Number(sg.hardTimeSec ?? base.hardTimeSec), 0, 60, base.hardTimeSec),
+  };
 }
 
 /** Valida e normalizza una stringa JSON come PrintLog sicuro. */
@@ -195,6 +212,7 @@ export function parsePrintLog(rawJson: string): PrintLog {
       exposureTimeSec: clamp(Number(enlRaw.exposureTimeSec ?? 12), 1, 60, 12),
       referenceTimeSec: clamp(Number(enlRaw.referenceTimeSec ?? 12), 1, 60, 12),
       preFlash: clamp(Number(enlRaw.preFlash ?? 0), 0, 0.15, 0),
+      splitGrade: normalizeSplitGrade(enlRaw.splitGrade),
     },
     toning: isOneOf(obj.toning, VALID_TONING) ? obj.toning : 'neutral',
   };
@@ -235,6 +253,7 @@ export interface SessionState extends SessionSettings {
 
   // Azioni Ingranditore
   updateEnlarger: (patch: Partial<EnlargerParams>) => void;
+  updateSplitGrade: (patch: Partial<SplitGradeParams>) => void;
   setTestStrip: (count: number, stepSec?: number) => void;
 
   // Azioni Bacinella
@@ -261,7 +280,7 @@ export interface SessionState extends SessionSettings {
 export const useSessionStore = create<SessionState>((set, get) => ({
   ...DEFAULT_SETTINGS,
   tank: { ...DEFAULT_TANK_PARAMS },
-  enlarger: { ...DEFAULT_ENLARGER_PARAMS },
+  enlarger: { ...DEFAULT_ENLARGER_PARAMS, splitGrade: { ...DEFAULT_SPLIT_GRADE } },
 
   benchMode: 'dry',
   viewPass: 'safelight',
@@ -375,6 +394,20 @@ export const useSessionStore = create<SessionState>((set, get) => ({
           s.enlarger.exposureTimeSec,
         ),
         preFlash: clamp(patch.preFlash ?? s.enlarger.preFlash ?? 0, 0, 0.15, 0),
+        splitGrade: patch.splitGrade
+          ? normalizeSplitGrade(patch.splitGrade, s.enlarger.splitGrade ?? DEFAULT_SPLIT_GRADE)
+          : { ...(s.enlarger.splitGrade ?? DEFAULT_SPLIT_GRADE) },
+      },
+    })),
+
+  updateSplitGrade: (patch) =>
+    set((s) => ({
+      enlarger: {
+        ...s.enlarger,
+        splitGrade: normalizeSplitGrade(
+          patch,
+          s.enlarger.splitGrade ?? DEFAULT_SPLIT_GRADE,
+        ),
       },
     })),
 
@@ -479,7 +512,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     set((s) => ({
       ...DEFAULT_SETTINGS,
       tank: { ...DEFAULT_TANK_PARAMS },
-      enlarger: { ...DEFAULT_ENLARGER_PARAMS },
+      enlarger: { ...DEFAULT_ENLARGER_PARAMS, splitGrade: { ...DEFAULT_SPLIT_GRADE } },
       bathStage: 'washed',
       devSeconds: 90,
       isTimerRunning: false,

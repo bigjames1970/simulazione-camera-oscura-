@@ -1,5 +1,5 @@
 import type { EnlargerParams } from '../types/pipeline';
-import { gradeToContrast } from '../core/paperCurves';
+import { DEFAULT_SPLIT_GRADE, gradeToContrast } from '../core/paperCurves';
 
 export interface EnlargerPassParams {
   enlarger: EnlargerParams;
@@ -15,6 +15,11 @@ export interface EnlargerUniforms {
   exposureRatio: number;
   referenceTimeSec: number;
   preFlash: number;
+  splitGradeEnabled: 0 | 1;
+  softContrast: number;
+  hardContrast: number;
+  softExposureRatio: number;
+  hardExposureRatio: number;
   testStripCount: number;
   testStripStepSec: number;
 }
@@ -37,12 +42,24 @@ export function buildEnlargerUniforms(
   const testStripCount = rawStrips >= 2 ? Math.min(9, rawStrips) : 0;
   const testStripStepSec = Math.max(0.5, params.testStripStepSec ?? 4);
 
+  const sg = params.enlarger.splitGrade ?? DEFAULT_SPLIT_GRADE;
+  const splitGradeEnabled: 0 | 1 = sg.enabled ? 1 : 0;
+  const softContrast = gradeToContrast(sg.softGrade);
+  const hardContrast = gradeToContrast(sg.hardGrade);
+  const softExposureRatio = Math.max(0, sg.softTimeSec / referenceTimeSec);
+  const hardExposureRatio = Math.max(0, sg.hardTimeSec / referenceTimeSec);
+
   return {
     resolution: [safeW, safeH],
     contrast: gradeToContrast(params.enlarger.grade),
     exposureRatio,
     referenceTimeSec,
     preFlash,
+    splitGradeEnabled,
+    softContrast,
+    hardContrast,
+    softExposureRatio,
+    hardExposureRatio,
     testStripCount,
     testStripStepSec,
   };

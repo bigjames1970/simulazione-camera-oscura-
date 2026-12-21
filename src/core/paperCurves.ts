@@ -1,4 +1,12 @@
-import type { EnlargerParams, ToningId } from '../types/pipeline';
+import type { EnlargerParams, SplitGradeParams, ToningId } from '../types/pipeline';
+
+export const DEFAULT_SPLIT_GRADE: SplitGradeParams = {
+  enabled: false,
+  softGrade: 0.0,
+  softTimeSec: 8,
+  hardGrade: 5.0,
+  hardTimeSec: 4,
+};
 
 /**
  * Converte il grado carta Multigrade [0..5] in una pendenza effettiva per la curva di stampa.
@@ -9,26 +17,48 @@ export function gradeToContrast(grade: number): number {
 }
 
 /**
+ * Densità ottica sviluppata dalla carta Multigrade [0..1] data un'esposizione normalizzata.
+ */
+export function evaluatePaperDensity(paperExposure: number, contrast: number): number {
+  const eps = 1e-4;
+  const c = Math.max(eps, Math.min(1 - eps, paperExposure));
+  const density = 1 / (1 + Math.pow(c / (1 - c), -contrast));
+  return Math.max(0, Math.min(1, density));
+}
+
+/**
  * Mappa la densità del negativo [0..1] in luminanza finale sulla carta fotografica [0..1]
- * passando attraverso l'esposizione e il grado dell'ingranditore.
+ * passando attraverso l'esposizione e il grado dell'ingranditore (singolo o Split-Grade).
  */
 export function printThroughEnlarger(
   negativeDensity: number,
   params: EnlargerParams,
 ): number {
-  const refTime = params.referenceTimeSec ?? 12;
-  const exposureRatio = Math.max(0.05, params.exposureTimeSec / refTime);
+  const refTime = Math.max(0.05, params.referenceTimeSec ?? 12);
   const preFlash = Math.max(0, Math.min(0.15, params.preFlash ?? 0));
 
   // Luce trasmessa dal negativo: zone dense lasciano passare poca luce -> più chiare in stampa
   const transmitted = Math.max(0, 1 - negativeDensity);
+
+  if (params.splitGrade?.enabled) {
+    const sg = params.splitGrade;
+    const softRatio = Math.max(0, sg.softTimeSec / refTime);
+    const hardRatio = Math.max(0, sg.hardTimeSec / refTime);
+    const softExp = Math.max(0, Math.min(1, transmitted * softRatio + preFlash));
+    const hardExp = Math.max(0, Math.min(1, transmitted * hardRatio));
+
+    const dSoft = softExp > 0 ? evaluatePaperDensity(softExp, gradeToContrast(sg.softGrade)) : 0;
+    const dHard = hardExp > 0 ? evaluatePaperDensity(hardExp, gradeToContrast(sg.hardGrade)) : 0;
+    // Accumulo latente non lineare delle due esposizioni (soft + hard)
+    const combinedDensity = 1 - (1 - dSoft) * (1 - dHard);
+    return Math.max(0, Math.min(1, 1 - combinedDensity));
+  }
+
+  const exposureRatio = Math.max(0.05, params.exposureTimeSec / refTime);
   const paperExposure = Math.max(0, Math.min(1, transmitted * exposureRatio + preFlash));
 
   // Curva sigmoide della carta Multigrade attorno al punto medio 0.5
-  const contrast = gradeToContrast(params.grade);
-  const eps = 1e-4;
-  const c = Math.max(eps, Math.min(1 - eps, paperExposure));
-  const paperLight = 1 / (1 + Math.pow(c / (1 - c), -contrast));
+  const paperLight = evaluatePaperDensity(paperExposure, gradeToContrast(params.grade));
   return Math.max(0, Math.min(1, 1 - paperLight));
 }
 
