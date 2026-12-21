@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import type { SafelightMode } from '../../engine/webglPipeline';
+import { ACCEPTED_IMAGE_INPUT, loadImageFile } from '../../input/fileLoader';
 import { useSessionStore } from '../../state/sessionStore';
 
 interface DarkroomHeaderProps {
@@ -13,12 +14,35 @@ const SAFELIGHT_OPTIONS: ReadonlyArray<{ id: SafelightMode; label: string }> = [
 ];
 
 export function DarkroomHeader({ onOpenPrintLog }: DarkroomHeaderProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isLoadingFile, setIsLoadingFile] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const benchMode = useSessionStore((s) => s.benchMode);
   const setBenchMode = useSessionStore((s) => s.setBenchMode);
   const safelightMode = useSessionStore((s) => s.safelightMode);
   const setSafelightMode = useSessionStore((s) => s.setSafelightMode);
   const safelightIntensity = useSessionStore((s) => s.safelightIntensity);
   const setSafelightIntensity = useSessionStore((s) => s.setSafelightIntensity);
+  const setSourceImage = useSessionStore((s) => s.setSourceImage);
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setIsLoadingFile(true);
+    setLoadError(null);
+    try {
+      const image = await loadImageFile(file);
+      setSourceImage(image);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Errore nel caricamento del file.';
+      setLoadError(message);
+    } finally {
+      setIsLoadingFile(false);
+    }
+  };
 
   return (
     <header className="darkroom-header">
@@ -71,6 +95,40 @@ export function DarkroomHeader({ onOpenPrintLog }: DarkroomHeaderProps) {
             onChange={(e) => setSafelightIntensity(Number(e.target.value))}
           />
         </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={ACCEPTED_IMAGE_INPUT}
+          hidden
+          onChange={handleFileChange}
+        />
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={isLoadingFile}
+          title={loadError ?? 'Carica un file DNG/RAW (LibRaw WASM) o PNG/JPEG'}
+          onClick={() => fileInputRef.current?.click()}
+        >
+          {isLoadingFile ? 'Decodifica…' : 'Apri DNG'}
+        </button>
+
+        {loadError && (
+          <span
+            role="alert"
+            title={loadError}
+            style={{
+              fontSize: '0.72rem',
+              color: '#ff8a80',
+              maxWidth: '180px',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {loadError}
+          </span>
+        )}
 
         <button type="button" className="btn-secondary" onClick={onOpenPrintLog}>
           print_log.json
