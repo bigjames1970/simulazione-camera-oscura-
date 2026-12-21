@@ -270,6 +270,12 @@ input {
 .stage-corner-mark.bl { bottom: 6px; left: 6px; border-width: 0 0 2px 2px; }
 .stage-corner-mark.br { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; }
 
+.stage-canvas-wrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
 .stage-canvas {
   display: block;
   max-width: 100%;
@@ -280,6 +286,35 @@ input {
   cursor: crosshair;
   background: #050505;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
+}
+
+.stage-canvas.is-painting {
+  cursor: none;
+  touch-action: none;
+}
+
+.brush-cursor-ring {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+.brush-cursor-ring.tool-dodge {
+  border-style: dashed;
+  border-color: rgba(245, 245, 245, 0.95);
+}
+
+.brush-cursor-ring.tool-burn {
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+.brush-cursor-ring.tool-erase {
+  border-style: dotted;
+  border-color: rgba(180, 180, 180, 0.85);
 }
 
 .tray-ripple-overlay {

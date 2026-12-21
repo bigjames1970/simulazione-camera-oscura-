@@ -15,6 +15,18 @@ import type {
 } from '../types/pipeline';
 import type { BathStage, SafelightMode } from '../engine/webglPipeline';
 import { applySpectralFilter, FILM_PROFILES } from '../core/filmProfiles';
+import {
+  DEFAULT_DODGE_BURN_BRUSH,
+  computeDodgeBurnStats,
+  createDodgeBurnMaskForAspect,
+  resetDodgeBurnMask,
+  stampDodgeBurnBrush,
+  strokeDodgeBurnSegment,
+  type DodgeBurnBrush,
+  type DodgeBurnMask,
+  type DodgeBurnStats,
+  type DodgeBurnTool,
+} from '../core/dodgeBurnMask';
 import { DEFAULT_SPLIT_GRADE } from '../core/paperCurves';
 import { DEVELOPER_PROFILES } from '../core/tankChemistry';
 import { analyzeZoneSystem, luminanceToZone } from '../core/zoneSystem';
@@ -236,6 +248,12 @@ export interface SessionState extends SessionSettings {
   safelightIntensity: number;
   wetSheen: number;
 
+  // Dodge & Burn gestuale
+  dodgeBurnBrush: DodgeBurnBrush;
+  dodgeBurnMask: DodgeBurnMask | null;
+  dodgeBurnVersion: number;
+  dodgeBurnStats: DodgeBurnStats;
+
   // Azioni UI / navigazione
   setBenchMode: (mode: BenchMode) => void;
   setViewPass: (pass: ViewPass) => void;
@@ -255,6 +273,12 @@ export interface SessionState extends SessionSettings {
   updateEnlarger: (patch: Partial<EnlargerParams>) => void;
   updateSplitGrade: (patch: Partial<SplitGradeParams>) => void;
   setTestStrip: (count: number, stepSec?: number) => void;
+
+  // Azioni Dodge & Burn
+  setDodgeBurnTool: (tool: DodgeBurnTool) => void;
+  updateDodgeBurnBrush: (patch: Partial<DodgeBurnBrush>) => void;
+  applyDodgeBurnStroke: (normX: number, normY: number, prevNorm?: readonly [number, number] | null) => void;
+  clearDodgeBurn: () => void;
 
   // Azioni Bacinella
   setBathStage: (stage: BathStage) => void;
@@ -297,6 +321,11 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   safelightIntensity: 1.05,
   wetSheen: 0.25,
 
+  dodgeBurnBrush: { ...DEFAULT_DODGE_BURN_BRUSH },
+  dodgeBurnMask: null,
+  dodgeBurnVersion: 0,
+  dodgeBurnStats: { minEV: 0, maxEV: 0, hasEdits: false },
+
   setBenchMode: (benchMode) =>
     set((s) => ({
       benchMode,
@@ -311,6 +340,11 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       sourceImage,
       spotMeter: null,
       zoneAnalysis: computeZoneAnalysisForImage(sourceImage, s.filter, s.cameraExposureEV),
+      dodgeBurnMask: sourceImage
+        ? createDodgeBurnMaskForAspect(sourceImage.width, sourceImage.height)
+        : null,
+      dodgeBurnVersion: s.dodgeBurnVersion + 1,
+      dodgeBurnStats: { minEV: 0, maxEV: 0, hasEdits: false },
     })),
 
   sampleSpotMeter: (normX, normY) => {
@@ -417,6 +451,58 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       testStripStepSec: clamp(stepSec ?? s.testStripStepSec, 0.5, 16, s.testStripStepSec),
     })),
 
+  setDodgeBurnTool: (tool) =>
+    set((s) => ({
+      dodgeBurnBrush: { ...s.dodgeBurnBrush, tool },
+    })),
+
+  updateDodgeBurnBrush: (patch) =>
+    set((s) => ({
+      dodgeBurnBrush: {
+        tool: patch.tool ?? s.dodgeBurnBrush.tool,
+        radius: clamp(patch.radius ?? s.dodgeBurnBrush.radius, 0.02, 0.45, s.dodgeBurnBrush.radius),
+        strength: clamp(
+          patch.strength ?? s.dodgeBurnBrush.strength,
+          0.05,
+          1.0,
+          s.dodgeBurnBrush.strength,
+        ),
+        hardness: clamp(
+          patch.hardness ?? s.dodgeBurnBrush.hardness,
+          0.0,
+          1.0,
+          s.dodgeBurnBrush.hardness,
+        ),
+      },
+    })),
+
+  applyDodgeBurnStroke: (normX, normY, prevNorm) => {
+    const s = get();
+    if (s.dodgeBurnBrush.tool === 'none' || !s.sourceImage) return;
+    const mask =
+      s.dodgeBurnMask ?? createDodgeBurnMaskForAspect(s.sourceImage.width, s.sourceImage.height);
+    const changed = prevNorm
+      ? strokeDodgeBurnSegment(mask, prevNorm[0], prevNorm[1], normX, normY, s.dodgeBurnBrush)
+      : stampDodgeBurnBrush(mask, normX, normY, s.dodgeBurnBrush);
+    if (!changed && s.dodgeBurnMask === mask) return;
+    set({
+      dodgeBurnMask: mask,
+      dodgeBurnVersion: s.dodgeBurnVersion + 1,
+      dodgeBurnStats: computeDodgeBurnStats(mask),
+    });
+  },
+
+  clearDodgeBurn: () =>
+    set((s) => {
+      if (s.dodgeBurnMask) {
+        resetDodgeBurnMask(s.dodgeBurnMask);
+      }
+      return {
+        dodgeBurnVersion: s.dodgeBurnVersion + 1,
+        dodgeBurnStats: { minEV: 0, maxEV: 0, hasEdits: false },
+      };
+    }),
+
   setBathStage: (bathStage) =>
     set((s) => {
       if (bathStage === 'developer') {
@@ -509,18 +595,26 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   },
 
   resetSession: () =>
-    set((s) => ({
-      ...DEFAULT_SETTINGS,
-      tank: { ...DEFAULT_TANK_PARAMS },
-      enlarger: { ...DEFAULT_ENLARGER_PARAMS, splitGrade: { ...DEFAULT_SPLIT_GRADE } },
-      bathStage: 'washed',
-      devSeconds: 90,
-      isTimerRunning: false,
-      fixerProgress: 1.0,
-      zoneAnalysis: computeZoneAnalysisForImage(
-        s.sourceImage,
-        DEFAULT_SETTINGS.filter,
-        DEFAULT_SETTINGS.cameraExposureEV,
-      ),
-    })),
+    set((s) => {
+      if (s.dodgeBurnMask) {
+        resetDodgeBurnMask(s.dodgeBurnMask);
+      }
+      return {
+        ...DEFAULT_SETTINGS,
+        tank: { ...DEFAULT_TANK_PARAMS },
+        enlarger: { ...DEFAULT_ENLARGER_PARAMS, splitGrade: { ...DEFAULT_SPLIT_GRADE } },
+        dodgeBurnBrush: { ...DEFAULT_DODGE_BURN_BRUSH },
+        dodgeBurnVersion: s.dodgeBurnVersion + 1,
+        dodgeBurnStats: { minEV: 0, maxEV: 0, hasEdits: false },
+        bathStage: 'washed',
+        devSeconds: 90,
+        isTimerRunning: false,
+        fixerProgress: 1.0,
+        zoneAnalysis: computeZoneAnalysisForImage(
+          s.sourceImage,
+          DEFAULT_SETTINGS.filter,
+          DEFAULT_SETTINGS.cameraExposureEV,
+        ),
+      };
+    }),
 }));

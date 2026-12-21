@@ -21,6 +21,11 @@ uniform float u_hardContrast;
 uniform float u_softExposureRatio;
 uniform float u_hardExposureRatio;
 
+// Dodge & Burn gestuale (RGBA8, byte 128 = 0.0 EV, riga 0 = bordo superiore)
+uniform sampler2D u_dodgeBurnTex;
+uniform int u_dodgeBurnEnabled;
+uniform float u_dodgeBurnMaxEV;
+
 // Provino scalare (Test Strip): 0 = stampa normale, 2..9 = bande di esposizione cumulative
 uniform int u_testStripCount;
 uniform float u_testStripStepSec;
@@ -28,6 +33,16 @@ uniform float u_testStripStepSec;
 // 0 = output FBO stampa latente (R = targetPaperLuminance, G = paperExposure)
 // 1 = anteprima su canvas (gamma sRGB)
 uniform int u_previewMode;
+
+float resolveDodgeBurnFactor(vec2 uv) {
+  if (u_dodgeBurnEnabled != 1) {
+    return 1.0;
+  }
+  vec2 maskUv = vec2(clamp(uv.x, 0.0, 1.0), 1.0 - clamp(uv.y, 0.0, 1.0));
+  float encoded = texture(u_dodgeBurnTex, maskUv).r;
+  float ev = ((encoded * 255.0) - 128.0) / 127.0 * u_dodgeBurnMaxEV;
+  return pow(2.0, clamp(ev, -u_dodgeBurnMaxEV, u_dodgeBurnMaxEV));
+}
 
 float resolveExposureRatio(vec2 uv) {
   if (u_testStripCount < 2) {
@@ -46,6 +61,7 @@ float evaluatePaperDensity(float paperExposure, float contrast) {
 void main() {
   float negativeDensity = texture(u_negativeTex, clamp(v_uv, vec2(0.0), vec2(1.0))).r;
   float transmitted = max(0.0, 1.0 - negativeDensity);
+  float dbFactor = resolveDodgeBurnFactor(v_uv);
   float paperExposure;
   float paperLuminance;
 
@@ -58,8 +74,8 @@ void main() {
       stripScale = max(0.05, stripTimeSec / totalSplitTime);
     }
 
-    float softExp = clamp(transmitted * u_softExposureRatio * stripScale + u_preFlash, 0.0, 1.0);
-    float hardExp = clamp(transmitted * u_hardExposureRatio * stripScale, 0.0, 1.0);
+    float softExp = clamp(transmitted * u_softExposureRatio * stripScale * dbFactor + u_preFlash, 0.0, 1.0);
+    float hardExp = clamp(transmitted * u_hardExposureRatio * stripScale * dbFactor, 0.0, 1.0);
 
     float dSoft = softExp > 0.0 ? evaluatePaperDensity(softExp, u_softContrast) : 0.0;
     float dHard = hardExp > 0.0 ? evaluatePaperDensity(hardExp, u_hardContrast) : 0.0;
@@ -67,7 +83,7 @@ void main() {
     paperExposure = clamp(max(softExp, hardExp), 0.0, 1.0);
     paperLuminance = clamp(1.0 - combinedDensity, 0.0, 1.0);
   } else {
-    float ratio = resolveExposureRatio(v_uv);
+    float ratio = resolveExposureRatio(v_uv) * dbFactor;
     paperExposure = clamp(transmitted * ratio + u_preFlash, 0.0, 1.0);
     float paperLight = evaluatePaperDensity(paperExposure, u_contrast);
     paperLuminance = clamp(1.0 - paperLight, 0.0, 1.0);

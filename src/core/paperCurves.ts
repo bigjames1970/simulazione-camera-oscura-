@@ -1,4 +1,5 @@
 import type { EnlargerParams, SplitGradeParams, ToningId } from '../types/pipeline';
+import { dodgeBurnEvToFactor } from './dodgeBurnMask';
 
 export const DEFAULT_SPLIT_GRADE: SplitGradeParams = {
   enabled: false,
@@ -28,22 +29,25 @@ export function evaluatePaperDensity(paperExposure: number, contrast: number): n
 
 /**
  * Mappa la densità del negativo [0..1] in luminanza finale sulla carta fotografica [0..1]
- * passando attraverso l'esposizione e il grado dell'ingranditore (singolo o Split-Grade).
+ * passando attraverso l'esposizione e il grado dell'ingranditore (singolo o Split-Grade)
+ * con eventuale correzione locale Dodge & Burn espressa in stop (EV).
  */
 export function printThroughEnlarger(
   negativeDensity: number,
   params: EnlargerParams,
+  dodgeBurnEV: number = 0,
 ): number {
   const refTime = Math.max(0.05, params.referenceTimeSec ?? 12);
   const preFlash = Math.max(0, Math.min(0.15, params.preFlash ?? 0));
+  const dbFactor = dodgeBurnEV !== 0 ? dodgeBurnEvToFactor(dodgeBurnEV) : 1;
 
   // Luce trasmessa dal negativo: zone dense lasciano passare poca luce -> più chiare in stampa
   const transmitted = Math.max(0, 1 - negativeDensity);
 
   if (params.splitGrade?.enabled) {
     const sg = params.splitGrade;
-    const softRatio = Math.max(0, sg.softTimeSec / refTime);
-    const hardRatio = Math.max(0, sg.hardTimeSec / refTime);
+    const softRatio = Math.max(0, sg.softTimeSec / refTime) * dbFactor;
+    const hardRatio = Math.max(0, sg.hardTimeSec / refTime) * dbFactor;
     const softExp = Math.max(0, Math.min(1, transmitted * softRatio + preFlash));
     const hardExp = Math.max(0, Math.min(1, transmitted * hardRatio));
 
@@ -54,7 +58,7 @@ export function printThroughEnlarger(
     return Math.max(0, Math.min(1, 1 - combinedDensity));
   }
 
-  const exposureRatio = Math.max(0.05, params.exposureTimeSec / refTime);
+  const exposureRatio = Math.max(0.05, params.exposureTimeSec / refTime) * dbFactor;
   const paperExposure = Math.max(0, Math.min(1, transmitted * exposureRatio + preFlash));
 
   // Curva sigmoide della carta Multigrade attorno al punto medio 0.5

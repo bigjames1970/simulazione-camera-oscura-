@@ -1,5 +1,10 @@
 import type { LinearImage } from '../types/pipeline';
 import {
+  DODGE_BURN_MAX_EV,
+  packDodgeBurnMaskToRgba8,
+  type DodgeBurnMask,
+} from '../core/dodgeBurnMask';
+import {
   buildNegativeUniforms,
   packLinearRgbToRgba,
   selectRenderTargetPrecision,
@@ -79,6 +84,8 @@ export class WebGLPipeline {
   private readonly programs = new Map<string, WebGLProgram>();
   private readonly targets = new Map<string, RenderTarget>();
   private sourceTexture: WebGLTexture | null = null;
+  private dodgeBurnTexture: WebGLTexture | null = null;
+  private dodgeBurnHasData = false;
   private width = 0;
   private height = 0;
 
@@ -258,6 +265,47 @@ export class WebGLPipeline {
   }
 
   /**
+   * Carica o aggiorna la texture maschera Dodge & Burn (RGBA8, filtro lineare universale).
+   */
+  public uploadDodgeBurnMask(
+    mask: DodgeBurnMask,
+    maxEV: number = DODGE_BURN_MAX_EV,
+  ): void {
+    const gl = this.gl;
+    const packed = packDodgeBurnMaskToRgba8(mask, maxEV);
+    if (!this.dodgeBurnTexture) {
+      const tex = gl.createTexture();
+      if (!tex) throw new Error('Impossibile allocare texture maschera Dodge & Burn.');
+      this.dodgeBurnTexture = tex;
+    }
+
+    gl.bindTexture(gl.TEXTURE_2D, this.dodgeBurnTexture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA8,
+      mask.width,
+      mask.height,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      packed,
+    );
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    this.dodgeBurnHasData = true;
+  }
+
+  /** Disattiva la maschera Dodge & Burn finche non viene ricaricata. */
+  public clearDodgeBurnMask(): void {
+    this.dodgeBurnHasData = false;
+  }
+
+  /**
    * Esegue il Pass 2 (Ingranditore / Carta Multigrade) nel framebuffer interno 'enlarger'.
    * Se renderToCanvas è true, disegna anche l'anteprima della stampa sul canvas.
    */
@@ -277,13 +325,25 @@ export class WebGLPipeline {
     if (!program) throw new Error('Programma shader "enlarger" non registrato.');
 
     const target = this.ensureRenderTarget('enlarger', this.width, this.height);
-    const u = buildEnlargerUniforms(params, this.width, this.height);
+    const useDodgeBurn = Boolean(params.dodgeBurnEnabled && this.dodgeBurnTexture && this.dodgeBurnHasData);
+    const u = buildEnlargerUniforms(
+      { ...params, dodgeBurnEnabled: useDodgeBurn },
+      this.width,
+      this.height,
+    );
 
     const loc = (name: string) => gl.getUniformLocation(program, name);
     gl.useProgram(program);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, inputTex);
     gl.uniform1i(loc('u_negativeTex'), 0);
+    if (useDodgeBurn && this.dodgeBurnTexture) {
+      gl.activeTexture(gl.TEXTURE0 + 1);
+      gl.bindTexture(gl.TEXTURE_2D, this.dodgeBurnTexture);
+    }
+    gl.uniform1i(loc('u_dodgeBurnTex'), 1);
+    gl.uniform1i(loc('u_dodgeBurnEnabled'), u.dodgeBurnEnabled);
+    gl.uniform1f(loc('u_dodgeBurnMaxEV'), u.dodgeBurnMaxEV);
     gl.uniform2f(loc('u_resolution'), u.resolution[0], u.resolution[1]);
     gl.uniform1f(loc('u_contrast'), u.contrast);
     gl.uniform1f(loc('u_exposureRatio'), u.exposureRatio);
@@ -433,6 +493,11 @@ export class WebGLPipeline {
     if (this.sourceTexture) {
       gl.deleteTexture(this.sourceTexture);
       this.sourceTexture = null;
+    }
+    if (this.dodgeBurnTexture) {
+      gl.deleteTexture(this.dodgeBurnTexture);
+      this.dodgeBurnTexture = null;
+      this.dodgeBurnHasData = false;
     }
     for (const target of this.targets.values()) {
       this.deleteRenderTarget(target);

@@ -15,9 +15,14 @@ export function DarkroomCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pipelineRef = useRef<WebGLPipeline | null>(null);
   const lampPosRef = useRef<[number, number]>([0.5, 0.48]);
+  const isPaintingRef = useRef(false);
+  const prevBrushPosRef = useRef<[number, number] | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [precisionLabel, setPrecisionLabel] = useState<string>('');
   const [isDraggingLamp, setIsDraggingLamp] = useState(false);
+  const [brushCursor, setBrushCursor] = useState<{ x: number; y: number; diameterPx: number } | null>(
+    null,
+  );
 
   const benchMode = useSessionStore((s) => s.benchMode);
   const viewPass = useSessionStore((s) => s.viewPass);
@@ -37,6 +42,11 @@ export function DarkroomCanvas() {
   const enlarger = useSessionStore((s) => s.enlarger);
   const testStripCount = useSessionStore((s) => s.testStripCount);
   const testStripStepSec = useSessionStore((s) => s.testStripStepSec);
+  const dodgeBurnBrush = useSessionStore((s) => s.dodgeBurnBrush);
+  const dodgeBurnMask = useSessionStore((s) => s.dodgeBurnMask);
+  const dodgeBurnVersion = useSessionStore((s) => s.dodgeBurnVersion);
+  const dodgeBurnStats = useSessionStore((s) => s.dodgeBurnStats);
+  const applyDodgeBurnStroke = useSessionStore((s) => s.applyDodgeBurnStroke);
   const bathStage = useSessionStore((s) => s.bathStage);
   const devSeconds = useSessionStore((s) => s.devSeconds);
   const isTimerRunning = useSessionStore((s) => s.isTimerRunning);
@@ -78,6 +88,17 @@ export function DarkroomCanvas() {
     canvas.height = height;
   }, [sourceImage]);
 
+  // Upload maschera Dodge & Burn su GPU quando cambia
+  useEffect(() => {
+    const pipeline = pipelineRef.current;
+    if (!pipeline) return;
+    if (dodgeBurnMask && dodgeBurnStats.hasEdits) {
+      pipeline.uploadDodgeBurnMask(dodgeBurnMask);
+    } else {
+      pipeline.clearDodgeBurnMask();
+    }
+  }, [dodgeBurnMask, dodgeBurnVersion, dodgeBurnStats.hasEdits]);
+
   // Helper di rendering sincrono della pipeline Pass 1..4
   const renderFrame = (lampPos: readonly [number, number] = lampPosRef.current) => {
     const pipeline = pipelineRef.current;
@@ -104,6 +125,7 @@ export function DarkroomCanvas() {
         enlarger,
         testStripCount,
         testStripStepSec,
+        dodgeBurnEnabled: dodgeBurnStats.hasEdits,
       },
       { renderToCanvas: viewPass === 'enlarger' },
     );
@@ -151,6 +173,8 @@ export function DarkroomCanvas() {
     enlarger,
     testStripCount,
     testStripStepSec,
+    dodgeBurnVersion,
+    dodgeBurnStats.hasEdits,
     bathStage,
     devSeconds,
     fixerProgress,
@@ -176,11 +200,54 @@ export function DarkroomCanvas() {
     return () => cancelAnimationFrame(rafId);
   }, [isTimerRunning, bathStage, tickDevTimer]);
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const isBrushActive = dodgeBurnBrush.tool !== 'none' && viewPass !== 'negative';
+
+  const getNormalizedPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const normX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const normY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const minSide = Math.min(rect.width, rect.height);
+    return {
+      normX,
+      normY,
+      localX: e.clientX - rect.left,
+      localY: e.clientY - rect.top,
+      diameterPx: dodgeBurnBrush.radius * minSide * 2,
+    };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (isBrushActive) {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      const { normX, normY, localX, localY, diameterPx } = getNormalizedPointer(e);
+      isPaintingRef.current = true;
+      prevBrushPosRef.current = [normX, normY];
+      setBrushCursor({ x: localX, y: localY, diameterPx });
+      applyDodgeBurnStroke(normX, normY, null);
+      return;
+    }
+    setIsDraggingLamp(true);
+  };
+
+  const handlePointerUp = () => {
+    isPaintingRef.current = false;
+    prevBrushPosRef.current = null;
+    setIsDraggingLamp(false);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const { normX, normY, localX, localY, diameterPx } = getNormalizedPointer(e);
     sampleSpotMeter(normX, normY);
+
+    if (isBrushActive) {
+      setBrushCursor({ x: localX, y: localY, diameterPx });
+      if (isPaintingRef.current) {
+        applyDodgeBurnStroke(normX, normY, prevBrushPosRef.current);
+        prevBrushPosRef.current = [normX, normY];
+      }
+      return;
+    }
+
     if (isDraggingLamp || viewPass === 'safelight') {
       lampPosRef.current = [normX, 1 - normY];
       if (viewPass === 'safelight') {
@@ -208,18 +275,36 @@ export function DarkroomCanvas() {
             <p>{webglError}</p>
           </div>
         ) : (
-          <canvas
-            ref={canvasRef}
-            className="stage-canvas"
-            style={{ aspectRatio }}
-            onPointerDown={() => setIsDraggingLamp(true)}
-            onPointerUp={() => setIsDraggingLamp(false)}
-            onPointerLeave={() => {
-              setIsDraggingLamp(false);
-              clearSpotMeter();
-            }}
-            onPointerMove={handlePointerMove}
-          />
+          <div className="stage-canvas-wrap">
+            <canvas
+              ref={canvasRef}
+              className={`stage-canvas ${isBrushActive ? 'is-painting' : ''}`}
+              style={{ aspectRatio }}
+              onPointerDown={handlePointerDown}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerUp}
+              onPointerLeave={() => {
+                isPaintingRef.current = false;
+                prevBrushPosRef.current = null;
+                setIsDraggingLamp(false);
+                setBrushCursor(null);
+                clearSpotMeter();
+              }}
+              onPointerMove={handlePointerMove}
+            />
+            {isBrushActive && brushCursor && (
+              <div
+                className={`brush-cursor-ring tool-${dodgeBurnBrush.tool}`}
+                style={{
+                  left: `${brushCursor.x}px`,
+                  top: `${brushCursor.y}px`,
+                  width: `${brushCursor.diameterPx}px`,
+                  height: `${brushCursor.diameterPx}px`,
+                }}
+                aria-hidden="true"
+              />
+            )}
+          </div>
         )}
 
         {benchMode === 'wet' && (

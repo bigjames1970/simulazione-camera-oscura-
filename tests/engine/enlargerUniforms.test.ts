@@ -185,6 +185,9 @@ describe('Fase 1B — Pass 2 Ingranditore (buildEnlargerUniforms & enlarger.frag
       'u_hardContrast',
       'u_softExposureRatio',
       'u_hardExposureRatio',
+      'u_dodgeBurnTex',
+      'u_dodgeBurnEnabled',
+      'u_dodgeBurnMaxEV',
       'u_testStripCount',
       'u_testStripStepSec',
       'u_previewMode',
@@ -262,5 +265,38 @@ describe('Fase 1B — Pass 2 Ingranditore (buildEnlargerUniforms & enlarger.frag
 
     const splitEnabled = uniformCalls.find((c) => c.name === 'u_splitGradeEnabled');
     expect(splitEnabled?.values).toEqual([1]);
+  });
+
+  it('carica e disattiva la maschera Dodge & Burn aggiornando u_dodgeBurnEnabled', async () => {
+    const { createDodgeBurnMask } = await import('../../src/core/dodgeBurnMask');
+    const { canvas, uniformCalls } = createMockWebGL2();
+    const pipeline = new WebGLPipeline(canvas);
+    pipeline.uploadLinearImage(makeLinearImage(32, 32, [0.2, 0.2, 0.2]));
+
+    // Senza maschera caricata, u_dodgeBurnEnabled resta 0 anche se richiesto
+    pipeline.renderEnlarger({
+      enlarger: { grade: 2, exposureTimeSec: 12 },
+      dodgeBurnEnabled: true,
+    });
+    const beforeUpload = uniformCalls.filter((c) => c.name === 'u_dodgeBurnEnabled');
+    expect(beforeUpload[beforeUpload.length - 1]?.values).toEqual([0]);
+
+    // Dopo uploadDodgeBurnMask, u_dodgeBurnEnabled passa a 1
+    pipeline.uploadDodgeBurnMask(createDodgeBurnMask(16, 16));
+    pipeline.renderEnlarger({
+      enlarger: { grade: 2, exposureTimeSec: 12 },
+      dodgeBurnEnabled: true,
+    });
+    const afterUpload = uniformCalls.filter((c) => c.name === 'u_dodgeBurnEnabled');
+    expect(afterUpload[afterUpload.length - 1]?.values).toEqual([1]);
+
+    // Dopo clearDodgeBurnMask, torna a 0
+    pipeline.clearDodgeBurnMask();
+    pipeline.renderEnlarger({
+      enlarger: { grade: 2, exposureTimeSec: 12 },
+      dodgeBurnEnabled: true,
+    });
+    const afterClear = uniformCalls.filter((c) => c.name === 'u_dodgeBurnEnabled');
+    expect(afterClear[afterClear.length - 1]?.values).toEqual([0]);
   });
 });

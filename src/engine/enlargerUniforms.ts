@@ -1,4 +1,5 @@
 import type { EnlargerParams } from '../types/pipeline';
+import { DODGE_BURN_MAX_EV } from '../core/dodgeBurnMask';
 import { DEFAULT_SPLIT_GRADE, gradeToContrast } from '../core/paperCurves';
 
 export interface EnlargerPassParams {
@@ -7,6 +8,10 @@ export interface EnlargerPassParams {
   testStripCount?: number;
   /** Incremento in secondi tra una striscia e la successiva (default 4s). */
   testStripStepSec?: number;
+  /** Abilita il campionamento della texture maschera Dodge & Burn (TEXTURE1). */
+  dodgeBurnEnabled?: boolean;
+  /** Escursione massima in stop (EV) codificata nella texture maschera. */
+  dodgeBurnMaxEV?: number;
 }
 
 export interface EnlargerUniforms {
@@ -22,11 +27,13 @@ export interface EnlargerUniforms {
   hardExposureRatio: number;
   testStripCount: number;
   testStripStepSec: number;
+  dodgeBurnEnabled: 0 | 1;
+  dodgeBurnMaxEV: number;
 }
 
 /**
  * Calcola gli uniform del Pass 2 (Ingranditore) in TS puro,
- * mantenendo parita matematica con src/core/paperCurves.ts.
+ * mantenendo parita matematica con src/core/paperCurves.ts e dodgeBurnMask.ts.
  */
 export function buildEnlargerUniforms(
   params: EnlargerPassParams,
@@ -49,6 +56,9 @@ export function buildEnlargerUniforms(
   const softExposureRatio = Math.max(0, sg.softTimeSec / referenceTimeSec);
   const hardExposureRatio = Math.max(0, sg.hardTimeSec / referenceTimeSec);
 
+  const dodgeBurnEnabled: 0 | 1 = params.dodgeBurnEnabled ? 1 : 0;
+  const dodgeBurnMaxEV = Math.max(0.5, Math.min(6, params.dodgeBurnMaxEV ?? DODGE_BURN_MAX_EV));
+
   return {
     resolution: [safeW, safeH],
     contrast: gradeToContrast(params.enlarger.grade),
@@ -62,5 +72,7 @@ export function buildEnlargerUniforms(
     hardExposureRatio,
     testStripCount,
     testStripStepSec,
+    dodgeBurnEnabled,
+    dodgeBurnMaxEV,
   };
 }

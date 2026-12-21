@@ -6,11 +6,19 @@ import type {
   OpticalFilterId,
   ZoneDevelopment,
 } from '../../types/pipeline';
+import type { DodgeBurnTool } from '../../core/dodgeBurnMask';
 import { FILM_PROFILES } from '../../core/filmProfiles';
 import { DEVELOPER_PROFILES, computeTankResponse } from '../../core/tankChemistry';
 import { createZoneStepWedge } from '../../input/linearFallback';
 import { createSampleLandscape, loadImageFileToLinear } from '../../input/sampleScene';
 import { useSessionStore } from '../../state/sessionStore';
+
+const DODGE_BURN_TOOLS: ReadonlyArray<{ id: DodgeBurnTool; label: string }> = [
+  { id: 'none', label: 'Off' },
+  { id: 'dodge', label: 'Dodge −' },
+  { id: 'burn', label: 'Burn +' },
+  { id: 'erase', label: 'Gomma' },
+];
 
 const FILTER_OPTIONS: ReadonlyArray<{ id: OpticalFilterId; label: string }> = [
   { id: 'none', label: 'Nessuno' },
@@ -42,6 +50,8 @@ export function DryBenchPanel() {
   const enlarger = useSessionStore((s) => s.enlarger);
   const testStripCount = useSessionStore((s) => s.testStripCount);
   const testStripStepSec = useSessionStore((s) => s.testStripStepSec);
+  const dodgeBurnBrush = useSessionStore((s) => s.dodgeBurnBrush);
+  const dodgeBurnStats = useSessionStore((s) => s.dodgeBurnStats);
   const zoneAnalysis = useSessionStore((s) => s.zoneAnalysis);
 
   const setSourceImage = useSessionStore((s) => s.setSourceImage);
@@ -54,6 +64,9 @@ export function DryBenchPanel() {
   const updateEnlarger = useSessionStore((s) => s.updateEnlarger);
   const updateSplitGrade = useSessionStore((s) => s.updateSplitGrade);
   const setTestStrip = useSessionStore((s) => s.setTestStrip);
+  const setDodgeBurnTool = useSessionStore((s) => s.setDodgeBurnTool);
+  const updateDodgeBurnBrush = useSessionStore((s) => s.updateDodgeBurnBrush);
+  const clearDodgeBurn = useSessionStore((s) => s.clearDodgeBurn);
   const resetBath = useSessionStore((s) => s.resetBath);
 
   const tankResponse = computeTankResponse(FILM_PROFILES[filmId], tank);
@@ -470,6 +483,96 @@ export function DryBenchPanel() {
         <button type="button" className="btn-expose" onClick={resetBath}>
           Esponi e immergi in bacinella →
         </button>
+      </section>
+
+      {/* Dodge & Burn gestuale */}
+      <section className="panel-card">
+        <div className="panel-card-header">
+          <h3>Dodge &amp; Burn</h3>
+          <span className="chip-muted">
+            {dodgeBurnStats.hasEdits
+              ? `${dodgeBurnStats.minEV.toFixed(1)} / +${dodgeBurnStats.maxEV.toFixed(1)} EV`
+              : '0.0 EV'}
+          </span>
+        </div>
+
+        <div className="field">
+          <span>Strumento paletta</span>
+          <div className="segmented">
+            {DODGE_BURN_TOOLS.map((tool) => (
+              <button
+                key={tool.id}
+                type="button"
+                className={dodgeBurnBrush.tool === tool.id ? 'active' : ''}
+                onClick={() => setDodgeBurnTool(tool.id)}
+              >
+                {tool.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {dodgeBurnBrush.tool !== 'none' && (
+          <>
+            <div className="two-col">
+              <label className="field">
+                <div className="field-row">
+                  <span>Raggio</span>
+                  <strong>{Math.round(dodgeBurnBrush.radius * 100)}%</strong>
+                </div>
+                <input
+                  type="range"
+                  min={0.03}
+                  max={0.4}
+                  step={0.01}
+                  value={dodgeBurnBrush.radius}
+                  onChange={(e) => updateDodgeBurnBrush({ radius: Number(e.target.value) })}
+                />
+              </label>
+
+              <label className="field">
+                <div className="field-row">
+                  <span>Intensità</span>
+                  <strong>{Math.round(dodgeBurnBrush.strength * 100)}%</strong>
+                </div>
+                <input
+                  type="range"
+                  min={0.05}
+                  max={1}
+                  step={0.05}
+                  value={dodgeBurnBrush.strength}
+                  onChange={(e) => updateDodgeBurnBrush({ strength: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+
+            <label className="field">
+              <div className="field-row">
+                <span>Durezza bordo</span>
+                <strong>{Math.round(dodgeBurnBrush.hardness * 100)}%</strong>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={dodgeBurnBrush.hardness}
+                onChange={(e) => updateDodgeBurnBrush({ hardness: Number(e.target.value) })}
+              />
+            </label>
+          </>
+        )}
+
+        <div className="btn-row">
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={!dodgeBurnStats.hasEdits}
+            onClick={clearDodgeBurn}
+          >
+            Azzera maschera
+          </button>
+        </div>
       </section>
     </aside>
   );
