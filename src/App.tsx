@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useDarkroomAudio } from './audio/useDarkroomAudio';
 import { createSampleLandscape } from './input/sampleScene';
 import { useSessionStore } from './state/sessionStore';
 import { DarkroomHeader } from './components/Shared/DarkroomHeader';
@@ -9,6 +10,7 @@ import { WetBenchPanel } from './components/WetBench/WetBenchPanel';
 
 export function App() {
   const [printLogOpen, setPrintLogOpen] = useState(false);
+  useDarkroomAudio();
 
   const benchMode = useSessionStore((s) => s.benchMode);
   const safelightMode = useSessionStore((s) => s.safelightMode);

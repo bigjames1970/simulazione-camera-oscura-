@@ -248,6 +248,10 @@ export interface SessionState extends SessionSettings {
   safelightIntensity: number;
   wetSheen: number;
 
+  // Audio procedurale (Web Audio API)
+  audioEnabled: boolean;
+  audioVolume: number;
+
   // Dodge & Burn gestuale
   dodgeBurnBrush: DodgeBurnBrush;
   dodgeBurnMask: DodgeBurnMask | null;
@@ -295,6 +299,11 @@ export interface SessionState extends SessionSettings {
   setSafelightIntensity: (intensity: number) => void;
   setWetSheen: (wetSheen: number) => void;
 
+  // Azioni Audio
+  setAudioEnabled: (enabled: boolean) => void;
+  toggleAudio: () => void;
+  setAudioVolume: (volume: number) => void;
+
   // Print Log JSON
   exportPrintLog: () => PrintLog;
   importPrintLog: (log: PrintLog | string) => void;
@@ -320,6 +329,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   safelightMode: 'red',
   safelightIntensity: 1.05,
   wetSheen: 0.25,
+
+  audioEnabled: false,
+  audioVolume: 0.6,
 
   dodgeBurnBrush: { ...DEFAULT_DODGE_BURN_BRUSH },
   dodgeBurnMask: null,
@@ -574,6 +586,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setSafelightIntensity: (intensity) => set({ safelightIntensity: clamp(intensity, 0.15, 1.5, 1.0) }),
 
   setWetSheen: (wetSheen) => set({ wetSheen: clamp(wetSheen, 0, 1, 0) }),
+
+  setAudioEnabled: (audioEnabled) => set({ audioEnabled }),
+
+  toggleAudio: () => set((s) => ({ audioEnabled: !s.audioEnabled })),
+
+  setAudioVolume: (volume) => set({ audioVolume: clamp(volume, 0, 1, 0.6) }),
 
   exportPrintLog: () => buildPrintLog(get()),
 

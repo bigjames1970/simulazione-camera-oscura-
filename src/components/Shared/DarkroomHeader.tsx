@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { getDarkroomAudioEngine } from '../../audio/darkroomAudio';
 import type { SafelightMode } from '../../engine/webglPipeline';
 import { ACCEPTED_IMAGE_INPUT, loadImageFile } from '../../input/fileLoader';
 import { useSessionStore } from '../../state/sessionStore';
@@ -24,7 +25,22 @@ export function DarkroomHeader({ onOpenPrintLog }: DarkroomHeaderProps) {
   const setSafelightMode = useSessionStore((s) => s.setSafelightMode);
   const safelightIntensity = useSessionStore((s) => s.safelightIntensity);
   const setSafelightIntensity = useSessionStore((s) => s.setSafelightIntensity);
+  const audioEnabled = useSessionStore((s) => s.audioEnabled);
+  const audioVolume = useSessionStore((s) => s.audioVolume);
+  const toggleAudio = useSessionStore((s) => s.toggleAudio);
+  const setAudioVolume = useSessionStore((s) => s.setAudioVolume);
   const setSourceImage = useSessionStore((s) => s.setSourceImage);
+
+  const handleToggleAudio = () => {
+    const next = !audioEnabled;
+    toggleAudio();
+    if (next) {
+      const engine = getDarkroomAudioEngine();
+      engine.setVolume(audioVolume);
+      engine.setEnabled(true);
+      engine.playShutterClick();
+    }
+  };
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -93,6 +109,27 @@ export function DarkroomHeader({ onOpenPrintLog }: DarkroomHeaderProps) {
             step={0.05}
             value={safelightIntensity}
             onChange={(e) => setSafelightIntensity(Number(e.target.value))}
+          />
+        </div>
+
+        <div className="audio-control" title="Audio procedurale camera oscura (Web Audio API)">
+          <button
+            type="button"
+            className={`btn-secondary audio-toggle ${audioEnabled ? 'active' : ''}`}
+            aria-pressed={audioEnabled}
+            onClick={handleToggleAudio}
+          >
+            {audioEnabled ? 'Audio ON' : 'Audio OFF'}
+          </button>
+          <input
+            type="range"
+            aria-label="Volume audio"
+            min={0}
+            max={1}
+            step={0.05}
+            disabled={!audioEnabled}
+            value={audioVolume}
+            onChange={(e) => setAudioVolume(Number(e.target.value))}
           />
         </div>
 

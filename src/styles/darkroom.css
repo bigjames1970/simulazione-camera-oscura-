@@ -184,6 +184,22 @@ input {
   width: 68px;
 }
 
+.audio-control {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.audio-control input[type='range'] {
+  width: 58px;
+}
+
+.audio-toggle.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text-main);
+}
+
 /* Main 2.5D Workspace */
 .darkroom-workspace {
   flex: 1;
