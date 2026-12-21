@@ -1,28 +1,37 @@
-import React from 'react';
-import { FILM_PROFILES } from './core/filmProfiles';
-import { DEVELOPER_PROFILES } from './core/tankChemistry';
+import React, { useEffect, useState } from 'react';
+import { createSampleLandscape } from './input/sampleScene';
+import { useSessionStore } from './state/sessionStore';
+import { DarkroomHeader } from './components/Shared/DarkroomHeader';
+import { DarkroomCanvas } from './components/Shared/DarkroomCanvas';
+import { PrintLogModal } from './components/Shared/PrintLogModal';
+import { DryBenchPanel } from './components/DryBench/DryBenchPanel';
+import { WetBenchPanel } from './components/WetBench/WetBenchPanel';
 
 export function App() {
+  const [printLogOpen, setPrintLogOpen] = useState(false);
+
+  const benchMode = useSessionStore((s) => s.benchMode);
+  const safelightMode = useSessionStore((s) => s.safelightMode);
+  const sourceImage = useSessionStore((s) => s.sourceImage);
+  const setSourceImage = useSessionStore((s) => s.setSourceImage);
+
+  // Carica subito la scena alpina sintetica così il canvas WebGL2 è vivo al primo avvio
+  useEffect(() => {
+    if (!sourceImage) {
+      setSourceImage(createSampleLandscape());
+    }
+  }, [sourceImage, setSourceImage]);
+
   return (
-    <main style={{ maxWidth: 720, margin: '3rem auto', padding: '0 1.5rem' }}>
-      <h1 style={{ marginBottom: '0.25rem' }}>Camera Oscura Digitale — Fase 0</h1>
-      <p style={{ color: '#aaa', marginTop: 0 }}>
-        Core sensitometrico inizializzato. L&apos;interfaccia 2.5D WebGL2 arriva nella Fase 1.
-      </p>
-      <section style={{ marginTop: '1.5rem', lineHeight: 1.7 }}>
-        <div>
-          <strong>Pellicole caricate:</strong>{' '}
-          {Object.values(FILM_PROFILES)
-            .map((f) => f.label)
-            .join(', ')}
-        </div>
-        <div>
-          <strong>Rivelatori caricati:</strong>{' '}
-          {Object.values(DEVELOPER_PROFILES)
-            .map((d) => d.label)
-            .join(', ')}
-        </div>
-      </section>
-    </main>
+    <div className="darkroom-app" data-safelight={safelightMode}>
+      <DarkroomHeader onOpenPrintLog={() => setPrintLogOpen(true)} />
+
+      <main className="darkroom-workspace">
+        <DarkroomCanvas />
+        {benchMode === 'dry' ? <DryBenchPanel /> : <WetBenchPanel />}
+      </main>
+
+      <PrintLogModal open={printLogOpen} onClose={() => setPrintLogOpen(false)} />
+    </div>
   );
 }
