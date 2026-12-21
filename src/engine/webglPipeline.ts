@@ -16,10 +16,15 @@ import {
   buildBathUniforms,
   type BathPassParams,
 } from './bathUniforms';
+import {
+  buildSafelightUniforms,
+  type SafelightPassParams,
+} from './safelightUniforms';
 import fullscreenVertSource from '../shaders/fullscreen.vert?raw';
 import negativeFragSource from '../shaders/negative.frag?raw';
 import enlargerFragSource from '../shaders/enlarger.frag?raw';
 import bathFragSource from '../shaders/bath.frag?raw';
+import safelightFragSource from '../shaders/safelight.frag?raw';
 
 export {
   buildNegativeUniforms,
@@ -45,6 +50,15 @@ export {
   type BathStage,
   type BathUniforms,
 } from './bathUniforms';
+
+export {
+  buildSafelightUniforms,
+  safelightModeToCode,
+  safelightModeToLampColor,
+  type SafelightMode,
+  type SafelightPassParams,
+  type SafelightUniforms,
+} from './safelightUniforms';
 
 export interface RenderTarget {
   framebuffer: WebGLFramebuffer;
@@ -100,6 +114,7 @@ export class WebGLPipeline {
     this.registerPass('negative', negativeFragSource);
     this.registerPass('enlarger', enlargerFragSource);
     this.registerPass('bath', bathFragSource);
+    this.registerPass('safelight', safelightFragSource);
   }
 
   public getCapabilities(): PipelineCapabilities {
@@ -124,6 +139,10 @@ export class WebGLPipeline {
 
   public getBathTexture(): WebGLTexture | null {
     return this.targets.get('bath')?.texture ?? null;
+  }
+
+  public getSafelightTexture(): WebGLTexture | null {
+    return this.targets.get('safelight')?.texture ?? null;
   }
 
   /** Registra e compila un fragment shader GLSL ES 3.00 sul vertex fullscreen condiviso. */
@@ -173,6 +192,7 @@ export class WebGLPipeline {
     this.ensureRenderTarget('negative', packed.width, packed.height);
     this.ensureRenderTarget('enlarger', packed.width, packed.height);
     this.ensureRenderTarget('bath', packed.width, packed.height);
+    this.ensureRenderTarget('safelight', packed.width, packed.height);
     return { width: packed.width, height: packed.height };
   }
 
@@ -328,7 +348,55 @@ export class WebGLPipeline {
     return target.texture;
   }
 
-  /** Crea o ridimensiona un RenderTarget FBO riutilizzabile (Pass 1, 2, 3...). */
+  /**
+   * Esegue il Pass 4 (Illuminazione Camera Oscura / Safelight Rossa, Ambra o Luce Bianca)
+   * nel framebuffer interno 'safelight'.
+   * Se renderToCanvas è true, disegna anche l'anteprima illuminata sul canvas.
+   */
+  public renderSafelight(
+    params: SafelightPassParams = {},
+    options?: { renderToCanvas?: boolean; bathTexture?: WebGLTexture },
+  ): WebGLTexture {
+    const inputTex = options?.bathTexture ?? this.getBathTexture();
+    if (!inputTex || this.width === 0 || this.height === 0) {
+      throw new Error(
+        'Nessuna stampa in bacinella disponibile: chiama renderBath() prima di renderSafelight().',
+      );
+    }
+
+    const gl = this.gl;
+    const program = this.programs.get('safelight');
+    if (!program) throw new Error('Programma shader "safelight" non registrato.');
+
+    const target = this.ensureRenderTarget('safelight', this.width, this.height);
+    const u = buildSafelightUniforms(params, this.width, this.height);
+
+    const loc = (name: string) => gl.getUniformLocation(program, name);
+    gl.useProgram(program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, inputTex);
+    gl.uniform1i(loc('u_bathTex'), 0);
+    gl.uniform2f(loc('u_resolution'), u.resolution[0], u.resolution[1]);
+    gl.uniform1i(loc('u_safelightMode'), u.safelightMode);
+    gl.uniform3f(loc('u_lampColor'), u.lampColor[0], u.lampColor[1], u.lampColor[2]);
+    gl.uniform1f(loc('u_intensity'), u.intensity);
+    gl.uniform1f(loc('u_vignetteStrength'), u.vignetteStrength);
+    gl.uniform2f(loc('u_lampPosition'), u.lampPosition[0], u.lampPosition[1]);
+    gl.uniform1f(loc('u_ambientFloor'), u.ambientFloor);
+    gl.uniform1f(loc('u_wetSheen'), u.wetSheen);
+
+    gl.uniform1i(loc('u_previewMode'), 0);
+    this.drawFullscreen(target.framebuffer, this.width, this.height);
+
+    if (options?.renderToCanvas) {
+      gl.uniform1i(loc('u_previewMode'), 1);
+      this.drawFullscreen(null, gl.canvas.width, gl.canvas.height);
+    }
+
+    return target.texture;
+  }
+
+  /** Crea o ridimensiona un RenderTarget FBO riutilizzabile (Pass 1, 2, 3, 4...). */
   public ensureRenderTarget(name: string, width: number, height: number): RenderTarget {
     const existing = this.targets.get(name);
     if (existing && existing.width === width && existing.height === height) {
