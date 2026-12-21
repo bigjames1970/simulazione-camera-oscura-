@@ -1,0 +1,33 @@
+{
+  "name": "Camera Oscura Digitale",
+  "short_name": "Camera Oscura",
+  "description": "Simulazione client-side di camera oscura fotografica B/N con WebGL2, Sistema Zonale, LibRaw WASM e audio procedurale.",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0c0a0a",
+  "theme_color": "#0c0a0a",
+  "categories": ["photography", "utilities"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
