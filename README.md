@@ -2,11 +2,13 @@
 
 Simulazione **100% client-side** di una camera oscura analogica in bianco e nero ispirata ai metodi di Ansel Adams (Sistema Zonale, tank di sviluppo, ingranditore, stampa split-grade, *dodge & burn* gestuale ed emersione chimica nelle bacinelle).
 
-Tutti i file restano sul dispositivo dell'utente: nessun server remoto e nessun upload.
+**Demo live:** https://bigjames1970.github.io/simulazione-camera-oscura-/
+
+Tutti i file restano sul dispositivo dell'utente: nessun server remoto, nessuna telemetria e nessun upload.
 
 ## Funzionalità principali
 
-- **Ingresso DNG / RAW reale:** decodifica lineare locale tramite **LibRaw WASM** (`@colorhythm/libraw-wasm`), oltre a fallback `PNG`/`JPEG` e scena alpina demo integrata.
+- **Ingresso DNG / RAW reale:** decodifica lineare locale tramite **LibRaw WASM** (`@colorhythm/libraw-wasm`), oltre a fallback `PNG`/`JPEG`/`WebP` e scena alpina demo integrata. Supporto DNG/RAW disponibile sia da **Apri DNG** nell'header sia da **Carica DNG/IMG** nel Banco Asciutto.
 - **Motore WebGL2 a 4 pass:**
   1. Negativo virtuale (curve H&D, pellicole *Tri-X 400*, *HP5+*, *Delta 100*, grana, *halation*, acutanza, tank *D-76* / *Rodinal* / *HC-110*).
   2. Ingranditore (gradi *Multigrade* 00–5, **Split-Grade**, *Test Strip*, *pre-flash*, **Dodge & Burn** gestuale).
@@ -33,21 +35,10 @@ npm run build    # controllo TypeScript + build statico in dist/
 
 ## Deploy statico
 
-Il progetto usa `base: './'` in `vite.config.ts`, quindi lo stesso build `dist/` funziona sia su sottopercorsi (GitHub Pages) sia sulla root (Cloudflare Pages).
+Il progetto usa `base: './'` in [vite.config.ts](./vite.config.ts), quindi lo stesso build `dist/` funziona sia su sottopercorsi (**GitHub Pages**) sia sulla root (**Cloudflare Pages**).
 
-### GitHub Pages (automatico)
-
-1. Nel repository GitHub apri **Settings → Pages**.
-2. Alla voce **Build and deployment → Source** seleziona **GitHub Actions**.
-3. Ad ogni push su `main`, il workflow `.github/workflows/deploy-pages.yml` compila e pubblica l'app automaticamente.
-
-### Cloudflare Pages
-
-1. Connetti il repository `bigjames1970/simulazione-camera-oscura-` in **Cloudflare Dashboard → Workers & Pages**.
-2. Imposta:
-   - **Build command:** `npm run build`
-   - **Build output directory:** `dist`
-3. Il file `public/_headers` applica automaticamente le intestazioni di cache ottimali per asset immutabili, `sw.js` e `manifest.webmanifest`.
+- **GitHub Pages (attivo):** ogni push su `main` pubblica automaticamente l'app tramite [.github/workflows/deploy-pages.yml](./.github/workflows/deploy-pages.yml) su `https://bigjames1970.github.io/simulazione-camera-oscura-/`.
+- **Cloudflare Pages (alternativa):** collega il repository pubblico con build command `npm run build` e output directory `dist`. Il file [public/_headers](./public/_headers) imposta automaticamente gli header di cache per asset immutabili, `sw.js` e `manifest.webmanifest`.
 
 ## Struttura del repository
 
@@ -66,7 +57,17 @@ tests/          # Test unitari e integrazione Vitest
 docs/           # Documento di architettura tecnica
 ```
 
-## Note per la condivisione
+## Privacy
 
-- Verifica se desideri mantenere pubblico il file di test `PXL_20260717_121101364.RAW-02.ORIGINAL.dng` presente nella root del repository (usato dal test `tests/input/realDng.test.ts`).
-- Il packaging desktop nativo opzionale con **Tauri (Rust)** rimane disponibile come estensione futura (consigliato via GitHub Actions per compilare su Windows, macOS e Linux senza installare le librerie GTK/WebKit in locale).
+Questa applicazione è interamente statica e locale:
+- Le fotografie (`DNG`, `RAW`, `PNG`, `JPEG`, `WebP`) vengono elaborate nella memoria del browser e **non vengono mai inviate a server esterni**.
+- Non sono presenti cookie di profilazione, analytics né tracciamenti di terze parti.
+- L'export (`PNG`, `TIFF 16-bit`, `print_log.json`) avviene esclusivamente tramite download locale.
+
+## Licenza e Note Legali
+
+- **Codice sorgente:** distribuito sotto licenza **MIT** — vedi [LICENSE](./LICENSE).
+- **Dipendenze di terze parti:** vedi [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) per l'elenco completo, inclusa la doppia licenza **LGPL 2.1 / CDDL 1.0** della libreria **LibRaw** contenuta in `@colorhythm/libraw-wasm`.
+- **Marchi registrati:** i riferimenti a pellicole, chimici, carte e metodi fotografici storici (es. *Kodak Tri-X 400*, *D-76*, *HC-110*, *Ilford HP5 Plus*, *Delta 100*, *ID-11*, *Rodinal*, *Multigrade*, *Ansel Adams*) hanno puro scopo descrittivo e didattico; questo progetto non è affiliato né sponsorizzato dai rispettivi titolari.
+- **Fixture di test:** il file `PXL_20260717_121101364.RAW-02.ORIGINAL.dng` nella root è incluso esclusivamente come campione di test per `tests/input/realDng.test.ts`.
+- **Packaging desktop:** il packaging nativo opzionale con **Tauri (Rust)** rimane disponibile come estensione futura (consigliato via GitHub Actions per Windows, macOS e Linux).

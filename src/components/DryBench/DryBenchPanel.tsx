@@ -9,8 +9,9 @@ import type {
 import type { DodgeBurnTool } from '../../core/dodgeBurnMask';
 import { FILM_PROFILES } from '../../core/filmProfiles';
 import { DEVELOPER_PROFILES, computeTankResponse } from '../../core/tankChemistry';
+import { ACCEPTED_IMAGE_INPUT, loadImageFile } from '../../input/fileLoader';
 import { createZoneStepWedge } from '../../input/linearFallback';
-import { createSampleLandscape, loadImageFileToLinear } from '../../input/sampleScene';
+import { createSampleLandscape } from '../../input/sampleScene';
 import { useSessionStore } from '../../state/sessionStore';
 
 const DODGE_BURN_TOOLS: ReadonlyArray<{ id: DodgeBurnTool; label: string }> = [
@@ -38,6 +39,7 @@ const ROMAN_ZONES = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'
 
 export function DryBenchPanel() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isLoadingFile, setIsLoadingFile] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const filmId = useSessionStore((s) => s.filmId);
@@ -74,15 +76,17 @@ export function DryBenchPanel() {
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    setIsLoadingFile(true);
     try {
       setLoadError(null);
-      const img = await loadImageFileToLinear(file);
+      const img = await loadImageFile(file);
       setSourceImage(img);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Errore caricamento immagine.');
     } finally {
-      e.target.value = '';
+      setIsLoadingFile(false);
     }
   };
 
@@ -103,9 +107,10 @@ export function DryBenchPanel() {
           <button
             type="button"
             className="btn-primary"
+            disabled={isLoadingFile}
             onClick={() => fileInputRef.current?.click()}
           >
-            Carica PNG/JPG
+            {isLoadingFile ? 'Decodifica…' : 'Carica DNG/IMG'}
           </button>
           <button
             type="button"
@@ -124,7 +129,7 @@ export function DryBenchPanel() {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/webp"
+            accept={ACCEPTED_IMAGE_INPUT}
             hidden
             onChange={handleFileChange}
           />
