@@ -8,8 +8,13 @@ import {
   type PipelineCapabilities,
   type TexturePrecision,
 } from './negativeUniforms';
+import {
+  buildEnlargerUniforms,
+  type EnlargerPassParams,
+} from './enlargerUniforms';
 import fullscreenVertSource from '../shaders/fullscreen.vert?raw';
 import negativeFragSource from '../shaders/negative.frag?raw';
+import enlargerFragSource from '../shaders/enlarger.frag?raw';
 
 export {
   buildNegativeUniforms,
@@ -21,6 +26,12 @@ export {
   type PipelineCapabilities,
   type TexturePrecision,
 } from './negativeUniforms';
+
+export {
+  buildEnlargerUniforms,
+  type EnlargerPassParams,
+  type EnlargerUniforms,
+} from './enlargerUniforms';
 
 export interface RenderTarget {
   framebuffer: WebGLFramebuffer;
@@ -74,6 +85,7 @@ export class WebGLPipeline {
     }
     this.vao = vao;
     this.registerPass('negative', negativeFragSource);
+    this.registerPass('enlarger', enlargerFragSource);
   }
 
   public getCapabilities(): PipelineCapabilities {
@@ -90,6 +102,10 @@ export class WebGLPipeline {
 
   public getNegativeTexture(): WebGLTexture | null {
     return this.targets.get('negative')?.texture ?? null;
+  }
+
+  public getEnlargerTexture(): WebGLTexture | null {
+    return this.targets.get('enlarger')?.texture ?? null;
   }
 
   /** Registra e compila un fragment shader GLSL ES 3.00 sul vertex fullscreen condiviso. */
@@ -137,6 +153,7 @@ export class WebGLPipeline {
     gl.bindTexture(gl.TEXTURE_2D, null);
 
     this.ensureRenderTarget('negative', packed.width, packed.height);
+    this.ensureRenderTarget('enlarger', packed.width, packed.height);
     return { width: packed.width, height: packed.height };
   }
 
@@ -189,6 +206,52 @@ export class WebGLPipeline {
     for (const [name, value] of floatUniforms) {
       gl.uniform1f(loc(name), value);
     }
+
+    gl.uniform1i(loc('u_previewMode'), 0);
+    this.drawFullscreen(target.framebuffer, this.width, this.height);
+
+    if (options?.renderToCanvas) {
+      gl.uniform1i(loc('u_previewMode'), 1);
+      this.drawFullscreen(null, gl.canvas.width, gl.canvas.height);
+    }
+
+    return target.texture;
+  }
+
+  /**
+   * Esegue il Pass 2 (Ingranditore / Carta Multigrade) nel framebuffer interno 'enlarger'.
+   * Se renderToCanvas è true, disegna anche l'anteprima della stampa sul canvas.
+   */
+  public renderEnlarger(
+    params: EnlargerPassParams,
+    options?: { renderToCanvas?: boolean; negativeTexture?: WebGLTexture },
+  ): WebGLTexture {
+    const inputTex = options?.negativeTexture ?? this.getNegativeTexture();
+    if (!inputTex || this.width === 0 || this.height === 0) {
+      throw new Error(
+        'Nessun negativo disponibile: chiama renderNegative() prima di renderEnlarger().',
+      );
+    }
+
+    const gl = this.gl;
+    const program = this.programs.get('enlarger');
+    if (!program) throw new Error('Programma shader "enlarger" non registrato.');
+
+    const target = this.ensureRenderTarget('enlarger', this.width, this.height);
+    const u = buildEnlargerUniforms(params, this.width, this.height);
+
+    const loc = (name: string) => gl.getUniformLocation(program, name);
+    gl.useProgram(program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, inputTex);
+    gl.uniform1i(loc('u_negativeTex'), 0);
+    gl.uniform2f(loc('u_resolution'), u.resolution[0], u.resolution[1]);
+    gl.uniform1f(loc('u_contrast'), u.contrast);
+    gl.uniform1f(loc('u_exposureRatio'), u.exposureRatio);
+    gl.uniform1f(loc('u_referenceTimeSec'), u.referenceTimeSec);
+    gl.uniform1f(loc('u_preFlash'), u.preFlash);
+    gl.uniform1i(loc('u_testStripCount'), u.testStripCount);
+    gl.uniform1f(loc('u_testStripStepSec'), u.testStripStepSec);
 
     gl.uniform1i(loc('u_previewMode'), 0);
     this.drawFullscreen(target.framebuffer, this.width, this.height);
