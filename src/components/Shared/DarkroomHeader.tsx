@@ -167,8 +167,13 @@ export function DarkroomHeader({ onOpenPrintLog }: DarkroomHeaderProps) {
           </span>
         )}
 
-        <button type="button" className="btn-secondary" onClick={onOpenPrintLog}>
-          print_log.json
+        <button
+          type="button"
+          className="btn-primary"
+          title="Esporta PNG/TIFF full-res o gestisci la ricetta print_log.json"
+          onClick={onOpenPrintLog}
+        >
+          Esporta &amp; Ricetta
         </button>
       </div>
     </header>

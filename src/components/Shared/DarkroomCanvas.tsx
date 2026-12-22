@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { WebGLPipeline } from '../../engine/webglPipeline';
+import { loadImageFile } from '../../input/fileLoader';
 import { useSessionStore, type ViewPass } from '../../state/sessionStore';
 
 const VIEW_PASS_OPTIONS: ReadonlyArray<{ id: ViewPass; label: string }> = [
@@ -17,9 +18,13 @@ export function DarkroomCanvas() {
   const lampPosRef = useRef<[number, number]>([0.5, 0.48]);
   const isPaintingRef = useRef(false);
   const prevBrushPosRef = useRef<[number, number] | null>(null);
+  const dragDepthRef = useRef(0);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [precisionLabel, setPrecisionLabel] = useState<string>('');
   const [isDraggingLamp, setIsDraggingLamp] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [isDropping, setIsDropping] = useState(false);
+  const [dropError, setDropError] = useState<string | null>(null);
   const [brushCursor, setBrushCursor] = useState<{ x: number; y: number; diameterPx: number } | null>(
     null,
   );
@@ -28,6 +33,7 @@ export function DarkroomCanvas() {
   const viewPass = useSessionStore((s) => s.viewPass);
   const setViewPass = useSessionStore((s) => s.setViewPass);
   const sourceImage = useSessionStore((s) => s.sourceImage);
+  const setSourceImage = useSessionStore((s) => s.setSourceImage);
   const spotMeter = useSessionStore((s) => s.spotMeter);
   const sampleSpotMeter = useSessionStore((s) => s.sampleSpotMeter);
   const clearSpotMeter = useSessionStore((s) => s.clearSpotMeter);
@@ -256,12 +262,81 @@ export function DarkroomCanvas() {
     }
   };
 
+  const hasFiles = (e: React.DragEvent<HTMLElement>) =>
+    Array.from(e.dataTransfer.types).includes('Files');
+
+  const handleDragEnter = (e: React.DragEvent<HTMLElement>) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDragOver(true);
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLElement>) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLElement>) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragOver(false);
+    }
+  };
+
+  const handleDrop = async (e: React.DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDragOver(false);
+
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+
+    setIsDropping(true);
+    setDropError(null);
+    try {
+      const image = await loadImageFile(file);
+      setSourceImage(image);
+    } catch (error) {
+      setDropError(error instanceof Error ? error.message : 'Errore nel caricamento del file.');
+    } finally {
+      setIsDropping(false);
+    }
+  };
+
   const zoneIdx = spotMeter ? Math.max(0, Math.min(10, Math.round(spotMeter.zone))) : 5;
   const aspectRatio = sourceImage ? `${sourceImage.width} / ${sourceImage.height}` : '3 / 2';
 
   return (
-    <section className={`darkroom-stage mode-${benchMode}`} aria-label="Piano di stampa camera oscura">
+    <section
+      className={`darkroom-stage mode-${benchMode} ${isDragOver ? 'is-drag-over' : ''}`}
+      aria-label="Piano di stampa camera oscura"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
       <div className="stage-overhead-glow" aria-hidden="true" />
+
+      {isDragOver && (
+        <div className="stage-drop-overlay" aria-live="polite">
+          <strong>Rilascia qui la fotografia</strong>
+          <span>Supporta DNG/RAW (LibRaw WASM), PNG, JPEG e WebP</span>
+        </div>
+      )}
+
+      {(isDropping || dropError) && (
+        <div
+          className={`stage-drop-status ${dropError ? 'is-error' : ''}`}
+          role={dropError ? 'alert' : 'status'}
+          title={dropError ?? undefined}
+        >
+          {isDropping ? 'Decodifica file in corso…' : dropError}
+        </div>
+      )}
 
       <div className={`stage-vessel ${benchMode === 'wet' ? 'is-tray' : 'is-easel'}`}>
         <div className="stage-corner-mark tl" aria-hidden="true" />

@@ -2,7 +2,8 @@
 
 Simulazione **100% client-side** di una camera oscura analogica in bianco e nero ispirata ai metodi di Ansel Adams (Sistema Zonale, tank di sviluppo, ingranditore, stampa split-grade, *dodge & burn* gestuale ed emersione chimica nelle bacinelle).
 
-**Demo live:** https://bigjames1970.github.io/simulazione-camera-oscura-/
+**Demo live:** https://bigjames1970.github.io/simulazione-camera-oscura-/  
+**Manuale d'uso:** [Leggi la guida completa per iniziare](./docs/manuale_utente.md)
 
 Tutti i file restano sul dispositivo dell'utente: nessun server remoto, nessuna telemetria e nessun upload.
 
