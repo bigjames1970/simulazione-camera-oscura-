@@ -333,6 +333,40 @@ input {
   border-color: rgba(180, 180, 180, 0.85);
 }
 
+.stage-canvas.is-panning {
+  cursor: grabbing;
+}
+
+.crop-minimap {
+  position: absolute;
+  top: 22px;
+  right: 26px;
+  width: 78px;
+  height: 52px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 4px;
+  background: rgba(10, 8, 8, 0.72);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.crop-minimap-rect {
+  position: absolute;
+  border: 1.5px solid var(--accent);
+  background: rgba(217, 67, 54, 0.16);
+}
+
+.crop-minimap-label {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: var(--text-main);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
 .tray-ripple-overlay {
   position: absolute;
   inset: 14px;

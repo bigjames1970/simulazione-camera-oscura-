@@ -108,6 +108,17 @@ export interface SplitGradeParams {
   hardTimeSec: number;
 }
 
+export interface EnlargerCropParams {
+  /** Fattore di ingrandimento / altezza testa [1.0 .. 4.0]. Default 1.0 (intero negativo). */
+  zoom: number;
+  /** Spostamento orizzontale normalizzato del centro [-0.5 .. +0.5]. Default 0. */
+  panX: number;
+  /** Spostamento verticale normalizzato del centro [-0.5 .. +0.5]. Default 0. */
+  panY: number;
+  /** Se true compensa automaticamente l'esposizione con la legge dell'inverso del quadrato. */
+  autoCompensateExposure: boolean;
+}
+
 export interface EnlargerParams {
   /** Grado Multigrade [0.0 .. 5.0]. */
   grade: number;
@@ -119,6 +130,8 @@ export interface EnlargerParams {
   preFlash?: number;
   /** Configurazione opzionale per stampa Split-Grade (doppia esposizione). */
   splitGrade?: SplitGradeParams;
+  /** Configurazione opzionale di zoom/pan/ritaglio dell'ingranditore. */
+  crop?: EnlargerCropParams;
 }
 
 export interface PrintOutput {

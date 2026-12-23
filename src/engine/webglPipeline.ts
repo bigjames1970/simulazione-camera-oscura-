@@ -356,6 +356,9 @@ export class WebGLPipeline {
     gl.uniform1f(loc('u_hardExposureRatio'), u.hardExposureRatio);
     gl.uniform1i(loc('u_testStripCount'), u.testStripCount);
     gl.uniform1f(loc('u_testStripStepSec'), u.testStripStepSec);
+    gl.uniform1f(loc('u_zoom'), u.zoom);
+    gl.uniform2f(loc('u_cropCenter'), u.cropCenter[0], u.cropCenter[1]);
+    gl.uniform1f(loc('u_lightFalloff'), u.lightFalloff);
 
     gl.uniform1i(loc('u_previewMode'), 0);
     this.drawFullscreen(target.framebuffer, this.width, this.height);

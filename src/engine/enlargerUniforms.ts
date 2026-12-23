@@ -1,5 +1,9 @@
 import type { EnlargerParams } from '../types/pipeline';
 import { DODGE_BURN_MAX_EV } from '../core/dodgeBurnMask';
+import {
+  computeEnlargerLightFalloff,
+  normalizeEnlargerCrop,
+} from '../core/enlargerGeometry';
 import { DEFAULT_SPLIT_GRADE, gradeToContrast } from '../core/paperCurves';
 
 export interface EnlargerPassParams {
@@ -29,11 +33,15 @@ export interface EnlargerUniforms {
   testStripStepSec: number;
   dodgeBurnEnabled: 0 | 1;
   dodgeBurnMaxEV: number;
+  zoom: number;
+  /** Centro del ritaglio nello spazio UV OpenGL (y=0 in basso, y=1 in alto). */
+  cropCenter: readonly [number, number];
+  lightFalloff: number;
 }
 
 /**
  * Calcola gli uniform del Pass 2 (Ingranditore) in TS puro,
- * mantenendo parita matematica con src/core/paperCurves.ts e dodgeBurnMask.ts.
+ * mantenendo parita matematica con src/core/paperCurves.ts, dodgeBurnMask.ts e enlargerGeometry.ts.
  */
 export function buildEnlargerUniforms(
   params: EnlargerPassParams,
@@ -59,6 +67,9 @@ export function buildEnlargerUniforms(
   const dodgeBurnEnabled: 0 | 1 = params.dodgeBurnEnabled ? 1 : 0;
   const dodgeBurnMaxEV = Math.max(0.5, Math.min(6, params.dodgeBurnMaxEV ?? DODGE_BURN_MAX_EV));
 
+  const crop = normalizeEnlargerCrop(params.enlarger.crop);
+  const lightFalloff = computeEnlargerLightFalloff(crop);
+
   return {
     resolution: [safeW, safeH],
     contrast: gradeToContrast(params.enlarger.grade),
@@ -74,5 +85,8 @@ export function buildEnlargerUniforms(
     testStripStepSec,
     dodgeBurnEnabled,
     dodgeBurnMaxEV,
+    zoom: crop.zoom,
+    cropCenter: [0.5 + crop.panX, 0.5 - crop.panY],
+    lightFalloff,
   };
 }

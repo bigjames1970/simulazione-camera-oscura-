@@ -27,9 +27,15 @@ import {
   type DodgeBurnStats,
   type DodgeBurnTool,
 } from '../core/dodgeBurnMask';
+import {
+  DEFAULT_ENLARGER_CROP,
+  mapPaperToNegativeUv,
+  normalizeEnlargerCrop,
+} from '../core/enlargerGeometry';
 import { DEFAULT_SPLIT_GRADE } from '../core/paperCurves';
 import { DEVELOPER_PROFILES } from '../core/tankChemistry';
 import { analyzeZoneSystem, luminanceToZone } from '../core/zoneSystem';
+import type { EnlargerCropParams } from '../types/pipeline';
 
 export type BenchMode = 'dry' | 'wet';
 export type ViewPass = 'negative' | 'enlarger' | 'bath' | 'safelight';
@@ -72,6 +78,7 @@ export const DEFAULT_ENLARGER_PARAMS: EnlargerParams = {
   referenceTimeSec: 12,
   preFlash: 0,
   splitGrade: { ...DEFAULT_SPLIT_GRADE },
+  crop: { ...DEFAULT_ENLARGER_CROP },
 };
 
 export const DEFAULT_SETTINGS: SessionSettings = {
@@ -153,6 +160,7 @@ export function buildPrintLog(
       referenceTimeSec: state.enlarger.referenceTimeSec ?? 12,
       preFlash: state.enlarger.preFlash ?? 0,
       ...(state.enlarger.splitGrade ? { splitGrade: { ...state.enlarger.splitGrade } } : {}),
+      ...(state.enlarger.crop ? { crop: { ...state.enlarger.crop } } : {}),
     },
     toning: state.toning,
   };
@@ -225,6 +233,7 @@ export function parsePrintLog(rawJson: string): PrintLog {
       referenceTimeSec: clamp(Number(enlRaw.referenceTimeSec ?? 12), 1, 60, 12),
       preFlash: clamp(Number(enlRaw.preFlash ?? 0), 0, 0.15, 0),
       splitGrade: normalizeSplitGrade(enlRaw.splitGrade),
+      crop: normalizeEnlargerCrop(enlRaw.crop),
     },
     toning: isOneOf(obj.toning, VALID_TONING) ? obj.toning : 'neutral',
   };
@@ -276,6 +285,8 @@ export interface SessionState extends SessionSettings {
   // Azioni Ingranditore
   updateEnlarger: (patch: Partial<EnlargerParams>) => void;
   updateSplitGrade: (patch: Partial<SplitGradeParams>) => void;
+  updateEnlargerCrop: (patch: Partial<EnlargerCropParams>) => void;
+  resetEnlargerCrop: () => void;
   setTestStrip: (count: number, stepSec?: number) => void;
 
   // Azioni Dodge & Burn
@@ -360,10 +371,14 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     })),
 
   sampleSpotMeter: (normX, normY) => {
-    const { sourceImage, filter, cameraExposureEV } = get();
+    const { sourceImage, filter, cameraExposureEV, viewPass, enlarger } = get();
     if (!sourceImage) return;
-    const x = Math.max(0, Math.min(sourceImage.width - 1, Math.floor(normX * sourceImage.width)));
-    const y = Math.max(0, Math.min(sourceImage.height - 1, Math.floor(normY * sourceImage.height)));
+    const [srcX, srcY] =
+      viewPass === 'negative'
+        ? [normX, normY]
+        : mapPaperToNegativeUv(normX, normY, enlarger.crop);
+    const x = Math.max(0, Math.min(sourceImage.width - 1, Math.floor(srcX * sourceImage.width)));
+    const y = Math.max(0, Math.min(sourceImage.height - 1, Math.floor(srcY * sourceImage.height)));
     const idx = (y * sourceImage.width + x) * 3;
     const lum =
       applySpectralFilter(
@@ -443,6 +458,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         splitGrade: patch.splitGrade
           ? normalizeSplitGrade(patch.splitGrade, s.enlarger.splitGrade ?? DEFAULT_SPLIT_GRADE)
           : { ...(s.enlarger.splitGrade ?? DEFAULT_SPLIT_GRADE) },
+        crop: patch.crop
+          ? normalizeEnlargerCrop(patch.crop, s.enlarger.crop ?? DEFAULT_ENLARGER_CROP)
+          : { ...(s.enlarger.crop ?? DEFAULT_ENLARGER_CROP) },
       },
     })),
 
@@ -454,6 +472,22 @@ export const useSessionStore = create<SessionState>((set, get) => ({
           patch,
           s.enlarger.splitGrade ?? DEFAULT_SPLIT_GRADE,
         ),
+      },
+    })),
+
+  updateEnlargerCrop: (patch) =>
+    set((s) => ({
+      enlarger: {
+        ...s.enlarger,
+        crop: normalizeEnlargerCrop(patch, s.enlarger.crop ?? DEFAULT_ENLARGER_CROP),
+      },
+    })),
+
+  resetEnlargerCrop: () =>
+    set((s) => ({
+      enlarger: {
+        ...s.enlarger,
+        crop: { ...DEFAULT_ENLARGER_CROP },
       },
     })),
 
@@ -620,7 +654,11 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       return {
         ...DEFAULT_SETTINGS,
         tank: { ...DEFAULT_TANK_PARAMS },
-        enlarger: { ...DEFAULT_ENLARGER_PARAMS, splitGrade: { ...DEFAULT_SPLIT_GRADE } },
+        enlarger: {
+          ...DEFAULT_ENLARGER_PARAMS,
+          splitGrade: { ...DEFAULT_SPLIT_GRADE },
+          crop: { ...DEFAULT_ENLARGER_CROP },
+        },
         dodgeBurnBrush: { ...DEFAULT_DODGE_BURN_BRUSH },
         dodgeBurnVersion: s.dodgeBurnVersion + 1,
         dodgeBurnStats: { minEV: 0, maxEV: 0, hasEdits: false },

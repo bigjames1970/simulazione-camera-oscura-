@@ -7,6 +7,13 @@ import type {
   ZoneDevelopment,
 } from '../../types/pipeline';
 import type { DodgeBurnTool } from '../../core/dodgeBurnMask';
+import {
+  DEFAULT_ENLARGER_CROP,
+  MAX_ENLARGER_ZOOM,
+  MIN_ENLARGER_ZOOM,
+  computeCompensatedExposureSec,
+  getMaxPanForZoom,
+} from '../../core/enlargerGeometry';
 import { FILM_PROFILES } from '../../core/filmProfiles';
 import { DEVELOPER_PROFILES, computeTankResponse } from '../../core/tankChemistry';
 import { ACCEPTED_IMAGE_INPUT, loadImageFile } from '../../input/fileLoader';
@@ -65,6 +72,8 @@ export function DryBenchPanel() {
   const setDeveloperId = useSessionStore((s) => s.setDeveloperId);
   const updateEnlarger = useSessionStore((s) => s.updateEnlarger);
   const updateSplitGrade = useSessionStore((s) => s.updateSplitGrade);
+  const updateEnlargerCrop = useSessionStore((s) => s.updateEnlargerCrop);
+  const resetEnlargerCrop = useSessionStore((s) => s.resetEnlargerCrop);
   const setTestStrip = useSessionStore((s) => s.setTestStrip);
   const setDodgeBurnTool = useSessionStore((s) => s.setDodgeBurnTool);
   const updateDodgeBurnBrush = useSessionStore((s) => s.updateDodgeBurnBrush);
@@ -72,6 +81,9 @@ export function DryBenchPanel() {
   const resetBath = useSessionStore((s) => s.resetBath);
 
   const tankResponse = computeTankResponse(FILM_PROFILES[filmId], tank);
+  const crop = enlarger.crop ?? DEFAULT_ENLARGER_CROP;
+  const maxPan = getMaxPanForZoom(crop.zoom);
+  const compensatedSec = computeCompensatedExposureSec(enlarger.exposureTimeSec, crop.zoom);
   const maxBin = Math.max(0.01, ...(zoneAnalysis?.histogram ?? [0.01]));
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -484,6 +496,77 @@ export function DryBenchPanel() {
             ))}
           </div>
         </div>
+
+        <div className="field">
+          <div className="field-row">
+            <span>Altezza testa (Zoom / Ritaglio)</span>
+            <strong>{crop.zoom.toFixed(2)}×</strong>
+          </div>
+          <input
+            type="range"
+            min={MIN_ENLARGER_ZOOM}
+            max={MAX_ENLARGER_ZOOM}
+            step={0.05}
+            value={crop.zoom}
+            onChange={(e) => updateEnlargerCrop({ zoom: Number(e.target.value) })}
+          />
+        </div>
+
+        {crop.zoom > 1.01 && (
+          <>
+            <div className="two-col">
+              <label className="field">
+                <div className="field-row">
+                  <span>Pan X</span>
+                  <strong>{crop.panX.toFixed(2)}</strong>
+                </div>
+                <input
+                  type="range"
+                  min={-maxPan}
+                  max={maxPan}
+                  step={0.01}
+                  value={crop.panX}
+                  onChange={(e) => updateEnlargerCrop({ panX: Number(e.target.value) })}
+                />
+              </label>
+
+              <label className="field">
+                <div className="field-row">
+                  <span>Pan Y</span>
+                  <strong>{crop.panY.toFixed(2)}</strong>
+                </div>
+                <input
+                  type="range"
+                  min={-maxPan}
+                  max={maxPan}
+                  step={0.01}
+                  value={crop.panY}
+                  onChange={(e) => updateEnlargerCrop({ panY: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+
+            <div className="toggle-row">
+              <button
+                type="button"
+                className={`toggle-chip ${crop.autoCompensateExposure ? 'on' : ''}`}
+                onClick={() =>
+                  updateEnlargerCrop({ autoCompensateExposure: !crop.autoCompensateExposure })
+                }
+                title={`Tempo equivalente (t·z²): ${compensatedSec.toFixed(1)} s`}
+              >
+                Comp. luce auto (eq. {compensatedSec.toFixed(1)} s)
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={resetEnlargerCrop}
+              >
+                Reset
+              </button>
+            </div>
+          </>
+        )}
 
         <button type="button" className="btn-expose" onClick={resetBath}>
           Esponi e immergi in bacinella →

@@ -26,6 +26,11 @@ uniform sampler2D u_dodgeBurnTex;
 uniform int u_dodgeBurnEnabled;
 uniform float u_dodgeBurnMaxEV;
 
+// Ingranditore: altezza testa (zoom), centro di ritaglio e legge inverso del quadrato
+uniform float u_zoom;
+uniform vec2 u_cropCenter;
+uniform float u_lightFalloff;
+
 // Provino scalare (Test Strip): 0 = stampa normale, 2..9 = bande di esposizione cumulative
 uniform int u_testStripCount;
 uniform float u_testStripStepSec;
@@ -59,9 +64,11 @@ float evaluatePaperDensity(float paperExposure, float contrast) {
 }
 
 void main() {
-  float negativeDensity = texture(u_negativeTex, clamp(v_uv, vec2(0.0), vec2(1.0))).r;
+  float safeZoom = max(1.0, u_zoom);
+  vec2 negUv = clamp(u_cropCenter + (v_uv - vec2(0.5)) / safeZoom, vec2(0.0), vec2(1.0));
+  float negativeDensity = texture(u_negativeTex, negUv).r;
   float transmitted = max(0.0, 1.0 - negativeDensity);
-  float dbFactor = resolveDodgeBurnFactor(v_uv);
+  float lightFactor = resolveDodgeBurnFactor(v_uv) * max(0.01, u_lightFalloff);
   float paperExposure;
   float paperLuminance;
 
@@ -74,8 +81,8 @@ void main() {
       stripScale = max(0.05, stripTimeSec / totalSplitTime);
     }
 
-    float softExp = clamp(transmitted * u_softExposureRatio * stripScale * dbFactor + u_preFlash, 0.0, 1.0);
-    float hardExp = clamp(transmitted * u_hardExposureRatio * stripScale * dbFactor, 0.0, 1.0);
+    float softExp = clamp(transmitted * u_softExposureRatio * stripScale * lightFactor + u_preFlash, 0.0, 1.0);
+    float hardExp = clamp(transmitted * u_hardExposureRatio * stripScale * lightFactor, 0.0, 1.0);
 
     float dSoft = softExp > 0.0 ? evaluatePaperDensity(softExp, u_softContrast) : 0.0;
     float dHard = hardExp > 0.0 ? evaluatePaperDensity(hardExp, u_hardContrast) : 0.0;
@@ -83,7 +90,7 @@ void main() {
     paperExposure = clamp(max(softExp, hardExp), 0.0, 1.0);
     paperLuminance = clamp(1.0 - combinedDensity, 0.0, 1.0);
   } else {
-    float ratio = resolveExposureRatio(v_uv) * dbFactor;
+    float ratio = resolveExposureRatio(v_uv) * lightFactor;
     paperExposure = clamp(transmitted * ratio + u_preFlash, 0.0, 1.0);
     float paperLight = evaluatePaperDensity(paperExposure, u_contrast);
     paperLuminance = clamp(1.0 - paperLight, 0.0, 1.0);

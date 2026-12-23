@@ -1,4 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {
+  DEFAULT_ENLARGER_CROP,
+  getCropRectNormalized,
+} from '../../core/enlargerGeometry';
 import { WebGLPipeline } from '../../engine/webglPipeline';
 import { loadImageFile } from '../../input/fileLoader';
 import { useSessionStore, type ViewPass } from '../../state/sessionStore';
@@ -18,6 +22,7 @@ export function DarkroomCanvas() {
   const lampPosRef = useRef<[number, number]>([0.5, 0.48]);
   const isPaintingRef = useRef(false);
   const prevBrushPosRef = useRef<[number, number] | null>(null);
+  const panDragRef = useRef<{ startX: number; startY: number; startPanX: number; startPanY: number } | null>(null);
   const dragDepthRef = useRef(0);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [precisionLabel, setPrecisionLabel] = useState<string>('');
@@ -46,6 +51,7 @@ export function DarkroomCanvas() {
   const enableAcutance = useSessionStore((s) => s.enableAcutance);
   const tank = useSessionStore((s) => s.tank);
   const enlarger = useSessionStore((s) => s.enlarger);
+  const updateEnlargerCrop = useSessionStore((s) => s.updateEnlargerCrop);
   const testStripCount = useSessionStore((s) => s.testStripCount);
   const testStripStepSec = useSessionStore((s) => s.testStripStepSec);
   const dodgeBurnBrush = useSessionStore((s) => s.dodgeBurnBrush);
@@ -206,6 +212,8 @@ export function DarkroomCanvas() {
     return () => cancelAnimationFrame(rafId);
   }, [isTimerRunning, bathStage, tickDevTimer]);
 
+  const crop = enlarger.crop ?? DEFAULT_ENLARGER_CROP;
+  const isZoomed = crop.zoom > 1.01;
   const isBrushActive = dodgeBurnBrush.tool !== 'none' && viewPass !== 'negative';
 
   const getNormalizedPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -222,8 +230,16 @@ export function DarkroomCanvas() {
     };
   };
 
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    if (viewPass === 'negative') return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    const nextZoom = Math.max(1.0, Math.min(4.0, crop.zoom * factor));
+    updateEnlargerCrop({ zoom: Number(nextZoom.toFixed(2)) });
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (isBrushActive) {
+    if (isBrushActive && !e.shiftKey) {
       e.currentTarget.setPointerCapture?.(e.pointerId);
       const { normX, normY, localX, localY, diameterPx } = getNormalizedPointer(e);
       isPaintingRef.current = true;
@@ -232,18 +248,40 @@ export function DarkroomCanvas() {
       applyDodgeBurnStroke(normX, normY, null);
       return;
     }
+    if (viewPass !== 'negative' && isZoomed && (!isBrushActive || e.shiftKey)) {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      panDragRef.current = {
+        startX: e.clientX,
+        startY: e.clientY,
+        startPanX: crop.panX,
+        startPanY: crop.panY,
+      };
+      return;
+    }
     setIsDraggingLamp(true);
   };
 
   const handlePointerUp = () => {
     isPaintingRef.current = false;
     prevBrushPosRef.current = null;
+    panDragRef.current = null;
     setIsDraggingLamp(false);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
     const { normX, normY, localX, localY, diameterPx } = getNormalizedPointer(e);
     sampleSpotMeter(normX, normY);
+
+    if (panDragRef.current && rect.width > 0 && rect.height > 0) {
+      const dx = (e.clientX - panDragRef.current.startX) / (rect.width * crop.zoom);
+      const dy = (e.clientY - panDragRef.current.startY) / (rect.height * crop.zoom);
+      updateEnlargerCrop({
+        panX: panDragRef.current.startPanX - dx,
+        panY: panDragRef.current.startPanY - dy,
+      });
+      return;
+    }
 
     if (isBrushActive) {
       setBrushCursor({ x: localX, y: localY, diameterPx });
@@ -309,6 +347,7 @@ export function DarkroomCanvas() {
 
   const zoneIdx = spotMeter ? Math.max(0, Math.min(10, Math.round(spotMeter.zone))) : 5;
   const aspectRatio = sourceImage ? `${sourceImage.width} / ${sourceImage.height}` : '3 / 2';
+  const cropRect = getCropRectNormalized(crop);
 
   return (
     <section
@@ -353,14 +392,16 @@ export function DarkroomCanvas() {
           <div className="stage-canvas-wrap">
             <canvas
               ref={canvasRef}
-              className={`stage-canvas ${isBrushActive ? 'is-painting' : ''}`}
+              className={`stage-canvas ${isBrushActive ? 'is-painting' : isZoomed && viewPass !== 'negative' ? 'is-panning' : ''}`}
               style={{ aspectRatio }}
+              onWheel={handleWheel}
               onPointerDown={handlePointerDown}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
               onPointerLeave={() => {
                 isPaintingRef.current = false;
                 prevBrushPosRef.current = null;
+                panDragRef.current = null;
                 setIsDraggingLamp(false);
                 setBrushCursor(null);
                 clearSpotMeter();
@@ -384,6 +425,21 @@ export function DarkroomCanvas() {
 
         {benchMode === 'wet' && (
           <div className="tray-ripple-overlay" aria-hidden="true" />
+        )}
+
+        {isZoomed && viewPass !== 'negative' && !webglError && (
+          <div className="crop-minimap" aria-label={`Inquadratura ${crop.zoom.toFixed(1)}x`}>
+            <div
+              className="crop-minimap-rect"
+              style={{
+                left: `${cropRect.left * 100}%`,
+                top: `${cropRect.top * 100}%`,
+                width: `${cropRect.width * 100}%`,
+                height: `${cropRect.height * 100}%`,
+              }}
+            />
+            <span className="crop-minimap-label">{crop.zoom.toFixed(1)}×</span>
+          </div>
         )}
 
         {spotMeter && !webglError && (
