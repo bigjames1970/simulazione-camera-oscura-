@@ -7,6 +7,10 @@ import type {
   ToningId,
 } from '../types/pipeline';
 import type { DodgeBurnMask } from '../core/dodgeBurnMask';
+import {
+  mapPaperToNegativeUv,
+  normalizeEnlargerCrop,
+} from '../core/enlargerGeometry';
 import { applySpectralFilter, evaluateHDCharacteristic, FILM_PROFILES } from '../core/filmProfiles';
 import { computeTankResponse } from '../core/tankChemistry';
 import {
@@ -90,9 +94,48 @@ export function sampleDodgeBurnBilinear(
 }
 
 /**
+ * Campionamento bilineare di un buffer RGB interlacciato in coordinate normalizzate [0..1].
+ */
+function sampleLinearRgbBilinear(
+  src: Float32Array,
+  width: number,
+  height: number,
+  normX: number,
+  normY: number,
+): readonly [number, number, number] {
+  const fx = clamp01(normX) * (width - 1);
+  const fy = clamp01(normY) * (height - 1);
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const x1 = Math.min(width - 1, x0 + 1);
+  const y1 = Math.min(height - 1, y0 + 1);
+  const tx = fx - x0;
+  const ty = fy - y0;
+
+  const i00 = (y0 * width + x0) * 3;
+  const i10 = (y0 * width + x1) * 3;
+  const i01 = (y1 * width + x0) * 3;
+  const i11 = (y1 * width + x1) * 3;
+
+  const rTop = src[i00] + (src[i10] - src[i00]) * tx;
+  const rBot = src[i01] + (src[i11] - src[i01]) * tx;
+  const gTop = src[i00 + 1] + (src[i10 + 1] - src[i00 + 1]) * tx;
+  const gBot = src[i01 + 1] + (src[i11 + 1] - src[i01 + 1]) * tx;
+  const bTop = src[i00 + 2] + (src[i10 + 2] - src[i00 + 2]) * tx;
+  const bBot = src[i01 + 2] + (src[i11 + 2] - src[i01 + 2]) * tx;
+
+  return [
+    rTop + (rBot - rTop) * ty,
+    gTop + (gBot - gTop) * ty,
+    bTop + (bBot - bTop) * ty,
+  ];
+}
+
+/**
  * Esegue la pipeline sensitometrica completa a piena risoluzione sorgente (CPU):
- * filtro spettrale -> negativo H&D (tank) -> ingranditore (Multigrade / Split-Grade
- * + maschera Dodge & Burn) -> eventuale emersione -> viraggio -> buffer 8-bit e 16-bit.
+ * ritaglio/zoom ingranditore -> filtro spettrale -> negativo H&D (tank) ->
+ * ingranditore (Multigrade / Split-Grade + Dodge & Burn) -> eventuale emersione
+ * -> viraggio -> buffer 8-bit e 16-bit.
  */
 export function renderFullResPrint(
   image: LinearImage,
@@ -112,6 +155,9 @@ export function renderFullResPrint(
   const useBath = Boolean(options.applyBathEmergence);
   const devSeconds = options.devSeconds ?? 90;
   const useLinearTiff = options.colorSpace === 'linear';
+  const crop = normalizeEnlargerCrop(options.enlarger.crop);
+  const isCropped =
+    crop.zoom > 1.001 || Math.abs(crop.panX) > 1e-4 || Math.abs(crop.panY) > 1e-4;
 
   const outLinear = new Float32Array(pixelCount * 3);
   const outRgba8 = new Uint8ClampedArray(pixelCount * 4);
@@ -125,11 +171,24 @@ export function renderFullResPrint(
     const rowOffset = y * width;
 
     for (let x = 0; x < width; x++) {
+      const normX = x * invW;
       const idx = rowOffset + x;
       const p3 = idx * 3;
       const p4 = idx * 4;
 
-      const lum = applySpectralFilter(src[p3], src[p3 + 1], src[p3 + 2], options.filter);
+      let sr: number;
+      let sg: number;
+      let sb: number;
+      if (isCropped) {
+        const [srcX, srcY] = mapPaperToNegativeUv(normX, normY, crop);
+        [sr, sg, sb] = sampleLinearRgbBilinear(src, width, height, srcX, srcY);
+      } else {
+        sr = src[p3];
+        sg = src[p3 + 1];
+        sb = src[p3 + 2];
+      }
+
+      const lum = applySpectralFilter(sr, sg, sb, options.filter);
       const density = evaluateHDCharacteristic(
         lum * exposureMultiplier,
         film,
@@ -137,7 +196,7 @@ export function renderFullResPrint(
       );
 
       const dbEV = useDodgeBurn && options.dodgeBurnMask
-        ? sampleDodgeBurnBilinear(options.dodgeBurnMask, x * invW, normY)
+        ? sampleDodgeBurnBilinear(options.dodgeBurnMask, normX, normY)
         : 0;
 
       let paperLum = printThroughEnlarger(density, options.enlarger, dbEV);

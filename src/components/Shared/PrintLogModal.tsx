@@ -13,6 +13,7 @@ export function PrintLogModal({ open, onClose }: PrintLogModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<ExportFormat | null>(null);
   const [tiffColorSpace, setTiffColorSpace] = useState<ExportColorSpace>('srgb');
+  const [applyBath, setApplyBath] = useState<boolean>(true);
 
   const exportPrintLog = useSessionStore((s) => s.exportPrintLog);
   const importPrintLog = useSessionStore((s) => s.importPrintLog);
@@ -26,6 +27,8 @@ export function PrintLogModal({ open, onClose }: PrintLogModalProps) {
   const toningStrength = useSessionStore((s) => s.toningStrength);
   const dodgeBurnMask = useSessionStore((s) => s.dodgeBurnMask);
   const dodgeBurnStats = useSessionStore((s) => s.dodgeBurnStats);
+  const devSeconds = useSessionStore((s) => s.devSeconds);
+  const bathStage = useSessionStore((s) => s.bathStage);
 
   const jsonText = useMemo(
     () => serializePrintLog(exportPrintLog()),
@@ -72,6 +75,8 @@ export function PrintLogModal({ open, onClose }: PrintLogModalProps) {
           toningStrength,
           dodgeBurnMask,
           dodgeBurnHasEdits: dodgeBurnStats.hasEdits,
+          applyBathEmergence: applyBath,
+          devSeconds,
           colorSpace: tiffColorSpace,
         },
         format,
@@ -151,6 +156,16 @@ export function PrintLogModal({ open, onClose }: PrintLogModalProps) {
             <option value="srgb">TIFF: sRGB (γ 2.2)</option>
             <option value="linear">TIFF: Lineare</option>
           </select>
+        </div>
+
+        <div className="toggle-row">
+          <button
+            type="button"
+            className={`toggle-chip ${applyBath ? 'on' : ''}`}
+            onClick={() => setApplyBath((v) => !v)}
+          >
+            Includi sviluppo bacinella ({bathStage} · {devSeconds.toFixed(0)} s)
+          </button>
         </div>
 
         <div className="btn-row">

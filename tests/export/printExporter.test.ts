@@ -219,4 +219,64 @@ describe('printExporter', () => {
     expect(head[0]).toBe(0x49);
     expect(head[1]).toBe(0x49);
   });
+
+  it('rispetta crop/zoom/pan dell’ingranditore ed emersione bacinella in renderFullResPrint', () => {
+    // Immagine 4x4: meta sinistra scura (0.04), meta destra chiara (0.85)
+    const width = 4;
+    const height = 4;
+    const linearRGB = new Float32Array(width * height * 3);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const v = x >= 2 ? 0.85 : 0.04;
+        const p = (y * width + x) * 3;
+        linearRGB[p] = v;
+        linearRGB[p + 1] = v;
+        linearRGB[p + 2] = v;
+      }
+    }
+    const splitImg = {
+      width,
+      height,
+      linearRGB,
+      metadata: { sourceName: 'split.png', isRawLinear: true, bitDepth: 16 },
+    };
+
+    const full = renderFullResPrint(splitImg, {
+      filmId: 'trix400',
+      filter: 'none',
+      cameraExposureEV: 0,
+      tank: DEFAULT_TANK_PARAMS,
+      enlarger: DEFAULT_ENLARGER_PARAMS,
+      toning: 'neutral',
+    });
+    // Sull'intero fotogramma la sinistra e molto piu scura della destra
+    expect(full.linearRGB[0]).toBeLessThan(full.linearRGB[3 * 3] - 0.3);
+
+    // Con zoom 2x spostato sulla meta destra (panX = +0.25), anche il pixel (0,0) e chiaro
+    const croppedRight = renderFullResPrint(splitImg, {
+      filmId: 'trix400',
+      filter: 'none',
+      cameraExposureEV: 0,
+      tank: DEFAULT_TANK_PARAMS,
+      enlarger: {
+        ...DEFAULT_ENLARGER_PARAMS,
+        crop: { zoom: 2.0, panX: 0.25, panY: 0, autoCompensateExposure: true },
+      },
+      toning: 'neutral',
+    });
+    expect(croppedRight.linearRGB[0]).toBeGreaterThan(full.linearRGB[0] + 0.3);
+
+    // Emersione parziale (devSeconds = 10s) differisce dal valore latente finale
+    const emerging = renderFullResPrint(splitImg, {
+      filmId: 'trix400',
+      filter: 'none',
+      cameraExposureEV: 0,
+      tank: DEFAULT_TANK_PARAMS,
+      enlarger: DEFAULT_ENLARGER_PARAMS,
+      toning: 'neutral',
+      applyBathEmergence: true,
+      devSeconds: 10,
+    });
+    expect(emerging.linearRGB[0]).toBeGreaterThan(full.linearRGB[0]);
+  });
 });
