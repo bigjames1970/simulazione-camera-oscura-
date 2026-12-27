@@ -80,6 +80,7 @@ export function FlowStepper({ activeStep, onSelectStep }: FlowStepperProps) {
 
   const setBenchMode = useSessionStore((s) => s.setBenchMode);
   const setViewPass = useSessionStore((s) => s.setViewPass);
+  const resetBath = useSessionStore((s) => s.resetBath);
   const zoneAnalysis = useSessionStore((s) => s.zoneAnalysis);
   const filmId = useSessionStore((s) => s.filmId);
   const filter = useSessionStore((s) => s.filter);
@@ -219,12 +220,19 @@ interface FlowFooterNavProps {
 export function FlowFooterNav({ activeStep, onSelectStep }: FlowFooterNavProps) {
   const setBenchMode = useSessionStore((s) => s.setBenchMode);
   const setViewPass = useSessionStore((s) => s.setViewPass);
+  const resetBath = useSessionStore((s) => s.resetBath);
   const idx = FLOW_STEPS.findIndex((s) => s.id === activeStep);
   const prev = idx > 0 ? FLOW_STEPS[idx - 1] : null;
   const next = idx < FLOW_STEPS.length - 1 ? FLOW_STEPS[idx + 1] : null;
 
   const goTo = (step: FlowStepDef) => {
     onSelectStep(step.id);
+    if (step.id === 'wet' && activeStep !== 'wet') {
+      resetBath();
+      setViewPass('bath');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     setBenchMode(step.bench);
     if (step.id === 'source' || step.id === 'film' || step.id === 'tank') {
       setViewPass('negative');

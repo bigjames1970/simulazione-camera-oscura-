@@ -233,13 +233,19 @@ export function DarkroomCanvas() {
     };
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    if (viewPass === 'negative') return;
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-    const nextZoom = Math.max(1.0, Math.min(4.0, crop.zoom * factor));
-    updateEnlargerCrop({ zoom: Number(nextZoom.toFixed(2)) });
-  };
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (e: WheelEvent) => {
+      if (viewPass === 'negative') return;
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      const nextZoom = Math.max(1.0, Math.min(4.0, crop.zoom * factor));
+      updateEnlargerCrop({ zoom: Number(nextZoom.toFixed(2)) });
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, [viewPass, crop.zoom, updateEnlargerCrop]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (isBrushActive && !e.shiftKey) {
@@ -397,7 +403,6 @@ export function DarkroomCanvas() {
               ref={canvasRef}
               className={`stage-canvas ${isBrushActive ? 'is-painting' : isZoomed && viewPass !== 'negative' ? 'is-panning' : ''}`}
               style={{ aspectRatio }}
-              onWheel={handleWheel}
               onPointerDown={handlePointerDown}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}

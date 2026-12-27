@@ -1366,3 +1366,58 @@ input[type='range'] {
   color: var(--text-muted);
   font-style: italic;
 }
+
+/* =========================================================
+ * Sticky Visual Stage + Always-Visible Bottom Transition Bar
+ * ========================================================= */
+
+.stage-shell {
+  position: sticky;
+  top: calc(3.25rem + env(safe-area-inset-top, 0px));
+  z-index: 15;
+  background: var(--bg-base);
+  padding-bottom: 0.35rem;
+}
+
+.stage-vessel {
+  max-height: 44dvh;
+}
+
+.stage-canvas {
+  max-height: calc(44dvh - 30px);
+}
+
+.flow-controls-shell {
+  padding-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+.flow-footer-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 18;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding:
+    0.55rem
+    max(0.9rem, env(safe-area-inset-right, 0px))
+    max(0.65rem, env(safe-area-inset-bottom, 0px))
+    max(0.9rem, env(safe-area-inset-left, 0px));
+  background: rgba(12, 10, 10, 0.92);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border-subtle);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 600px) {
+  .stage-shell {
+    top: calc(3.1rem + env(safe-area-inset-top, 0px));
+  }
+  .stage-vessel {
+    max-height: 36dvh;
+  }
+  .stage-canvas {
+    max-height: calc(36dvh - 24px);
+  }
+}
