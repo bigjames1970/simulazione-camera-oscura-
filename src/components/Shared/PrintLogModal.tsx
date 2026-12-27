@@ -28,6 +28,7 @@ export function PrintLogModal({ open, onClose }: PrintLogModalProps) {
   const dodgeBurnMask = useSessionStore((s) => s.dodgeBurnMask);
   const dodgeBurnStats = useSessionStore((s) => s.dodgeBurnStats);
   const devSeconds = useSessionStore((s) => s.devSeconds);
+  const fixerProgress = useSessionStore((s) => s.fixerProgress);
   const bathStage = useSessionStore((s) => s.bathStage);
 
   const jsonText = useMemo(
@@ -77,6 +78,7 @@ export function PrintLogModal({ open, onClose }: PrintLogModalProps) {
           dodgeBurnHasEdits: dodgeBurnStats.hasEdits,
           applyBathEmergence: applyBath,
           devSeconds,
+          fixerProgress: bathStage === 'washed' ? 1 : fixerProgress,
           colorSpace: tiffColorSpace,
         },
         format,

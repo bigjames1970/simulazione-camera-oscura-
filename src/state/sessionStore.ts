@@ -620,7 +620,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     })),
 
   resetBath: () =>
-    set({
+    set((s) => ({
       benchMode: 'wet',
       viewPass: 'safelight',
       bathStage: 'developer',
@@ -628,7 +628,8 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       isTimerRunning: true,
       fixerProgress: 0,
       wetSheen: 0.38,
-    }),
+      dodgeBurnBrush: { ...s.dodgeBurnBrush, tool: 'none' },
+    })),
 
   setFixerProgress: (progress) => set({ fixerProgress: clamp(progress, 0, 1, 0) }),
 

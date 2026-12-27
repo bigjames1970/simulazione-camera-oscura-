@@ -36,6 +36,8 @@ export interface PrintExportOptions {
   /** Se true applica anche la curva di emersione bacinella a devSeconds. */
   applyBathEmergence?: boolean;
   devSeconds?: number;
+  /** Progresso fissaggio [0..1] per parità con bath.frag (default 1 = nessun velo). */
+  fixerProgress?: number;
   /** Spazio colore output per TIFF 16-bit (PNG usa sempre sRGB). */
   colorSpace?: ExportColorSpace;
 }
@@ -205,9 +207,19 @@ export function renderFullResPrint(
       }
 
       const [tr, tg, tb] = applyPaperToning(paperLum, options.toning);
-      const r = clamp01(paperLum + (tr - paperLum) * toningStrength);
-      const g = clamp01(paperLum + (tg - paperLum) * toningStrength);
-      const b = clamp01(paperLum + (tb - paperLum) * toningStrength);
+      let r = clamp01(paperLum + (tr - paperLum) * toningStrength);
+      let g = clamp01(paperLum + (tg - paperLum) * toningStrength);
+      let b = clamp01(paperLum + (tb - paperLum) * toningStrength);
+
+      if (useBath) {
+        const unfixed = 1 - clamp01(options.fixerProgress ?? 1);
+        if (unfixed > 0) {
+          const veilAmount = unfixed * 0.3 * (1 - paperLum * 0.55);
+          r = clamp01(r + (0.86 - r) * veilAmount);
+          g = clamp01(g + (0.84 - g) * veilAmount);
+          b = clamp01(b + (0.78 - b) * veilAmount);
+        }
+      }
 
       outLinear[p3] = r;
       outLinear[p3 + 1] = g;

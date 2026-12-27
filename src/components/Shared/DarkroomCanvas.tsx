@@ -217,7 +217,8 @@ export function DarkroomCanvas() {
 
   const crop = enlarger.crop ?? DEFAULT_ENLARGER_CROP;
   const isZoomed = crop.zoom > 1.01;
-  const isBrushActive = dodgeBurnBrush.tool !== 'none' && viewPass !== 'negative';
+  const isBrushActive =
+    dodgeBurnBrush.tool !== 'none' && benchMode === 'dry' && viewPass === 'enlarger';
 
   const getNormalizedPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
