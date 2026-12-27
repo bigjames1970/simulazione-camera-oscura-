@@ -21,6 +21,11 @@
 - **Repository:** https://github.com/pmndrs/zustand
 - **Licenza:** **MIT**
 
+### 4. `three`
+- **Repository:** https://github.com/mrdoob/three.js
+- **Licenza:** **MIT**
+- **Uso:** caricato dinamicamente (*lazy-load*) esclusivamente durante le transizioni 3D coreografate tra le fasi di stampa.
+
 ---
 
 ## Marchi e Riferimenti Storici

@@ -79,6 +79,7 @@ export function DryBenchPanel() {
   const updateDodgeBurnBrush = useSessionStore((s) => s.updateDodgeBurnBrush);
   const clearDodgeBurn = useSessionStore((s) => s.clearDodgeBurn);
   const resetBath = useSessionStore((s) => s.resetBath);
+  const triggerTransition = useSessionStore((s) => s.triggerTransition);
 
   const tankResponse = computeTankResponse(FILM_PROFILES[filmId], tank);
   const crop = enlarger.crop ?? DEFAULT_ENLARGER_CROP;
@@ -568,7 +569,14 @@ export function DryBenchPanel() {
           </>
         )}
 
-        <button type="button" className="btn-expose" onClick={resetBath}>
+        <button
+          type="button"
+          className="btn-expose"
+          onClick={() => {
+            triggerTransition('expose-to-bath');
+            resetBath();
+          }}
+        >
           Esponi e immergi in bacinella →
         </button>
       </section>

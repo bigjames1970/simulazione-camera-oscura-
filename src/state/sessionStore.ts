@@ -36,9 +36,15 @@ import { DEFAULT_SPLIT_GRADE } from '../core/paperCurves';
 import { DEVELOPER_PROFILES } from '../core/tankChemistry';
 import { analyzeZoneSystem, luminanceToZone } from '../core/zoneSystem';
 import type { EnlargerCropParams } from '../types/pipeline';
+import type { ChoreographyKind } from '../scene3d/choreographyTimeline';
 
 export type BenchMode = 'dry' | 'wet';
 export type ViewPass = 'negative' | 'enlarger' | 'bath' | 'safelight';
+
+export interface ActiveTransition {
+  id: number;
+  kind: ChoreographyKind;
+}
 
 export const PRINT_LOG_VERSION = '1.0';
 
@@ -261,6 +267,10 @@ export interface SessionState extends SessionSettings {
   audioEnabled: boolean;
   audioVolume: number;
 
+  // Coreografia transizioni 3D (lazy-loaded Three.js)
+  choreographyEnabled: boolean;
+  activeTransition: ActiveTransition | null;
+
   // Dodge & Burn gestuale
   dodgeBurnBrush: DodgeBurnBrush;
   dodgeBurnMask: DodgeBurnMask | null;
@@ -315,11 +325,19 @@ export interface SessionState extends SessionSettings {
   toggleAudio: () => void;
   setAudioVolume: (volume: number) => void;
 
+  // Azioni Coreografia 3D
+  setChoreographyEnabled: (enabled: boolean) => void;
+  toggleChoreography: () => void;
+  triggerTransition: (kind: ChoreographyKind) => void;
+  clearTransition: (id?: number) => void;
+
   // Print Log JSON
   exportPrintLog: () => PrintLog;
   importPrintLog: (log: PrintLog | string) => void;
   resetSession: () => void;
 }
+
+let nextTransitionId = 1;
 
 export const useSessionStore = create<SessionState>((set, get) => ({
   ...DEFAULT_SETTINGS,
@@ -343,6 +361,9 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   audioEnabled: false,
   audioVolume: 0.6,
+
+  choreographyEnabled: true,
+  activeTransition: null,
 
   dodgeBurnBrush: { ...DEFAULT_DODGE_BURN_BRUSH },
   dodgeBurnMask: null,
@@ -626,6 +647,36 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   toggleAudio: () => set((s) => ({ audioEnabled: !s.audioEnabled })),
 
   setAudioVolume: (volume) => set({ audioVolume: clamp(volume, 0, 1, 0.6) }),
+
+  setChoreographyEnabled: (choreographyEnabled) =>
+    set((s) => ({
+      choreographyEnabled,
+      activeTransition: choreographyEnabled ? s.activeTransition : null,
+    })),
+
+  toggleChoreography: () =>
+    set((s) => {
+      const next = !s.choreographyEnabled;
+      return {
+        choreographyEnabled: next,
+        activeTransition: next ? s.activeTransition : null,
+      };
+    }),
+
+  triggerTransition: (kind) =>
+    set((s) => {
+      if (!s.choreographyEnabled) return s;
+      return {
+        activeTransition: { id: nextTransitionId++, kind },
+      };
+    }),
+
+  clearTransition: (id) =>
+    set((s) => {
+      if (!s.activeTransition) return s;
+      if (id !== undefined && s.activeTransition.id !== id) return s;
+      return { activeTransition: null };
+    }),
 
   exportPrintLog: () => buildPrintLog(get()),
 

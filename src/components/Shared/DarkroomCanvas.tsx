@@ -6,6 +6,7 @@ import {
 import { WebGLPipeline } from '../../engine/webglPipeline';
 import { loadImageFile } from '../../input/fileLoader';
 import { useSessionStore, type ViewPass } from '../../state/sessionStore';
+import { TransitionOverlay3D } from './TransitionOverlay3D';
 
 const VIEW_PASS_OPTIONS: ReadonlyArray<{ id: ViewPass; label: string }> = [
   { id: 'negative', label: '1. Negativo' },
@@ -39,6 +40,8 @@ export function DarkroomCanvas() {
   const setViewPass = useSessionStore((s) => s.setViewPass);
   const sourceImage = useSessionStore((s) => s.sourceImage);
   const setSourceImage = useSessionStore((s) => s.setSourceImage);
+  const choreographyEnabled = useSessionStore((s) => s.choreographyEnabled);
+  const toggleChoreography = useSessionStore((s) => s.toggleChoreography);
   const spotMeter = useSessionStore((s) => s.spotMeter);
   const sampleSpotMeter = useSessionStore((s) => s.sampleSpotMeter);
   const clearSpotMeter = useSessionStore((s) => s.clearSpotMeter);
@@ -474,8 +477,19 @@ export function DarkroomCanvas() {
             </span>
           )}
           {precisionLabel && <span className="precision-chip">GPU {precisionLabel}</span>}
+          <button
+            type="button"
+            className={`choreo-toggle ${choreographyEnabled ? 'active' : ''}`}
+            aria-pressed={choreographyEnabled}
+            title="Attiva o disattiva la transizione 3D coreografata nel passaggio alla bacinella"
+            onClick={toggleChoreography}
+          >
+            {choreographyEnabled ? '3D ON' : '3D OFF'}
+          </button>
         </div>
       </div>
+
+      <TransitionOverlay3D sourceCanvasRef={canvasRef} />
     </section>
   );
 }
