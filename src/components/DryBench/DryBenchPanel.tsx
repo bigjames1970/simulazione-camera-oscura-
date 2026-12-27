@@ -44,7 +44,14 @@ const AGITATION_OPTIONS: ReadonlyArray<{ id: AgitationPattern; label: string }> 
 ];
 const ROMAN_ZONES = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
-export function DryBenchPanel() {
+export interface DryBenchPanelProps {
+  activeSection?: 'source' | 'film' | 'tank' | 'enlarger' | 'dodgeburn';
+  onExposeToWet?: () => void;
+}
+
+export function DryBenchPanel({ activeSection, onExposeToWet }: DryBenchPanelProps = {}) {
+  const show = (section: NonNullable<DryBenchPanelProps['activeSection']>) =>
+    !activeSection || activeSection === section;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isLoadingFile, setIsLoadingFile] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -106,6 +113,7 @@ export function DryBenchPanel() {
   return (
     <aside className="bench-panel" aria-label="Banco Asciutto">
       {/* Sorgente & Sistema Zonale */}
+      {show('source') && (
       <section className="panel-card">
         <div className="panel-card-header">
           <h3>Sorgente &amp; Zone</h3>
@@ -165,8 +173,10 @@ export function DryBenchPanel() {
           </div>
         )}
       </section>
+      )}
 
       {/* Pellicola & Filtro Ottico */}
+      {show('film') && (
       <section className="panel-card">
         <div className="panel-card-header">
           <h3>Pellicola &amp; Ripresa</h3>
@@ -239,8 +249,10 @@ export function DryBenchPanel() {
           </button>
         </div>
       </section>
+      )}
 
       {/* Tank di sviluppo */}
+      {show('tank') && (
       <section className="panel-card">
         <div className="panel-card-header">
           <h3>Tank di Sviluppo</h3>
@@ -325,8 +337,10 @@ export function DryBenchPanel() {
           </div>
         </div>
       </section>
+      )}
 
       {/* Ingranditore & Carta Multigrade */}
+      {show('enlarger') && (
       <section className="panel-card">
         <div className="panel-card-header">
           <h3>Ingranditore</h3>
@@ -575,13 +589,16 @@ export function DryBenchPanel() {
           onClick={() => {
             triggerTransition('expose-to-bath');
             resetBath();
+            onExposeToWet?.();
           }}
         >
           Esponi e immergi in bacinella →
         </button>
       </section>
+      )}
 
       {/* Dodge & Burn gestuale */}
+      {show('dodgeburn') && (
       <section className="panel-card">
         <div className="panel-card-header">
           <h3>Dodge &amp; Burn</h3>
@@ -669,7 +686,20 @@ export function DryBenchPanel() {
             Azzera maschera
           </button>
         </div>
+
+        <button
+          type="button"
+          className="btn-expose"
+          onClick={() => {
+            triggerTransition('expose-to-bath');
+            resetBath();
+            onExposeToWet?.();
+          }}
+        >
+          Esponi e immergi in bacinella →
+        </button>
       </section>
+      )}
     </aside>
   );
 }

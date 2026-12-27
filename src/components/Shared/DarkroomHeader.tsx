@@ -11,16 +11,15 @@ interface DarkroomHeaderProps {
 const SAFELIGHT_OPTIONS: ReadonlyArray<{ id: SafelightMode; label: string }> = [
   { id: 'red', label: 'Rossa' },
   { id: 'amber', label: 'Ambra' },
-  { id: 'white', label: 'Luce' },
+  { id: 'white', label: 'Luce naturale' },
 ];
 
 export function DarkroomHeader({ onOpenPrintLog }: DarkroomHeaderProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isLoadingFile, setIsLoadingFile] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
 
-  const benchMode = useSessionStore((s) => s.benchMode);
-  const setBenchMode = useSessionStore((s) => s.setBenchMode);
   const safelightMode = useSessionStore((s) => s.safelightMode);
   const setSafelightMode = useSessionStore((s) => s.setSafelightMode);
   const safelightIntensity = useSessionStore((s) => s.safelightIntensity);
@@ -62,120 +61,117 @@ export function DarkroomHeader({ onOpenPrintLog }: DarkroomHeaderProps) {
 
   return (
     <header className="darkroom-header">
-      <div className="brand">
-        <span className={`safelight-bulb mode-${safelightMode}`} aria-hidden="true" />
-        <div>
-          <h1>Camera Oscura Digitale</h1>
-          <span className="brand-sub">Laboratorio 2.5D · WebGL2</span>
-        </div>
-      </div>
-
-      <nav className="bench-switcher" aria-label="Cambia banco di lavoro">
-        <button
-          type="button"
-          className={benchMode === 'dry' ? 'active' : ''}
-          onClick={() => setBenchMode('dry')}
-        >
-          Banco Asciutto
-        </button>
-        <button
-          type="button"
-          className={benchMode === 'wet' ? 'active' : ''}
-          onClick={() => setBenchMode('wet')}
-        >
-          Banco Umido
-        </button>
-      </nav>
-
-      <div className="header-actions">
-        <div className="safelight-control" title="Illuminazione camera oscura">
-          <div className="segmented compact">
-            {SAFELIGHT_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                className={`${safelightMode === opt.id ? 'active' : ''} lamp-${opt.id}`}
-                onClick={() => setSafelightMode(opt.id)}
-              >
-                {opt.label}
-              </button>
-            ))}
+      <div className="header-inner">
+        <div className="brand">
+          <span className={`safelight-bulb mode-${safelightMode}`} aria-hidden="true" />
+          <div className="brand-text">
+            <h1>Camera Oscura</h1>
+            <span className="brand-sub">Laboratorio B/N · WebGL2</span>
           </div>
-          <input
-            type="range"
-            aria-label="Intensità safelight"
-            min={0.3}
-            max={1.4}
-            step={0.05}
-            value={safelightIntensity}
-            onChange={(e) => setSafelightIntensity(Number(e.target.value))}
-          />
         </div>
 
-        <div className="audio-control" title="Audio procedurale camera oscura (Web Audio API)">
+        <div className="header-actions" role="toolbar" aria-label="Comandi globali">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={ACCEPTED_IMAGE_INPUT}
+            hidden
+            onChange={handleFileChange}
+          />
           <button
             type="button"
-            className={`btn-secondary audio-toggle ${audioEnabled ? 'active' : ''}`}
+            className="btn-secondary header-btn"
+            disabled={isLoadingFile}
+            title={loadError ?? 'Carica un file DNG/RAW (LibRaw WASM) o PNG/JPEG'}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {isLoadingFile ? 'Decodifica…' : 'Apri'}
+          </button>
+
+          <button
+            type="button"
+            className={`btn-secondary header-btn audio-toggle ${audioEnabled ? 'active' : ''}`}
             aria-pressed={audioEnabled}
+            title="Audio procedurale camera oscura (Web Audio API)"
             onClick={handleToggleAudio}
           >
             {audioEnabled ? 'Audio ON' : 'Audio OFF'}
           </button>
-          <input
-            type="range"
-            aria-label="Volume audio"
-            min={0}
-            max={1}
-            step={0.05}
-            disabled={!audioEnabled}
-            value={audioVolume}
-            onChange={(e) => setAudioVolume(Number(e.target.value))}
-          />
-        </div>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept={ACCEPTED_IMAGE_INPUT}
-          hidden
-          onChange={handleFileChange}
-        />
-        <button
-          type="button"
-          className="btn-secondary"
-          disabled={isLoadingFile}
-          title={loadError ?? 'Carica un file DNG/RAW (LibRaw WASM) o PNG/JPEG'}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {isLoadingFile ? 'Decodifica…' : 'Apri DNG'}
-        </button>
-
-        {loadError && (
-          <span
-            role="alert"
-            title={loadError}
-            style={{
-              fontSize: '0.72rem',
-              color: '#ff8a80',
-              maxWidth: '180px',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
+          <button
+            type="button"
+            className={`btn-secondary header-btn ${optionsOpen ? 'active' : ''}`}
+            aria-expanded={optionsOpen}
+            aria-controls="header-ambient-drawer"
+            title="Impostazioni luce di sicurezza e volume audio"
+            onClick={() => setOptionsOpen((v) => !v)}
           >
-            {loadError}
-          </span>
-        )}
+            Luce
+          </button>
 
-        <button
-          type="button"
-          className="btn-primary"
-          title="Esporta PNG/TIFF full-res o gestisci la ricetta print_log.json"
-          onClick={onOpenPrintLog}
-        >
-          Esporta &amp; Ricetta
-        </button>
+          <button
+            type="button"
+            className="btn-primary header-btn"
+            title="Esporta PNG/TIFF full-res o gestisci la ricetta print_log.json"
+            onClick={onOpenPrintLog}
+          >
+            Esporta
+          </button>
+        </div>
       </div>
+
+      {loadError && (
+        <div className="header-error-bar" role="alert">
+          {loadError}
+        </div>
+      )}
+
+      {optionsOpen && (
+        <div id="header-ambient-drawer" className="header-ambient-drawer">
+          <div className="ambient-group">
+            <span className="ambient-label">Lampada di sicurezza</span>
+            <div className="segmented compact">
+              {SAFELIGHT_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`${safelightMode === opt.id ? 'active' : ''} lamp-${opt.id}`}
+                  onClick={() => setSafelightMode(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="ambient-slider">
+            <span>Intensità luce</span>
+            <input
+              type="range"
+              aria-label="Intensità safelight"
+              min={0.3}
+              max={1.4}
+              step={0.05}
+              value={safelightIntensity}
+              onChange={(e) => setSafelightIntensity(Number(e.target.value))}
+            />
+          </label>
+
+          <label className="ambient-slider">
+            <span>Volume audio</span>
+            <input
+              type="range"
+              aria-label="Volume audio"
+              min={0}
+              max={1}
+              step={0.05}
+              disabled={!audioEnabled}
+              value={audioVolume}
+              onChange={(e) => setAudioVolume(Number(e.target.value))}
+            />
+          </label>
+        </div>
+      )}
     </header>
   );
 }
